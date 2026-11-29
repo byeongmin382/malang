@@ -200,6 +200,18 @@ async function main() {
           failed++;
         }
       }
+      const srcPunct = (c.text.match(/[?!…\.。？！]+$/u) || [""])[0];
+      if (srcPunct) {
+        for (const opt of options) {
+          const stripped = stripEmoji(opt);
+          if (!stripped.endsWith(srcPunct)) {
+            console.log(
+              `  FAIL punct lock: option lost trailing "${srcPunct}" → "${stripped}"`,
+            );
+            failed++;
+          }
+        }
+      }
     }
     if (c.emojiLevel >= 2) {
       const midOk = options.some(hasMidEmoji);
@@ -209,6 +221,19 @@ async function main() {
       } else {
         console.log("  ok mid-emoji present in ≥1 option");
       }
+    }
+    // Soft check: topical emoji when cues exist (food → rice/meal, etc.)
+    if (/밥|eat|food|meal/i.test(c.text) && c.emojiLevel >= 2) {
+      const topical = options.some((o) => /[🍚🍽️😋]/u.test(o));
+      if (!topical) {
+        console.log("  WARN topical emoji: expected a food-related emoji (🍚/🍽️/😋) in ≥1 option");
+      } else {
+        console.log("  ok topical food emoji present");
+      }
+    }
+    if (/miss|보고/i.test(c.text) && c.emojiLevel >= 2) {
+      const topical = options.some((o) => /[🥺💭💫❤️💕]/u.test(o));
+      if (topical) console.log("  ok topical miss/affection emoji present");
     }
   }
 

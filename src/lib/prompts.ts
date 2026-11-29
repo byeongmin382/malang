@@ -110,7 +110,9 @@ export const REWRITE_LEVELS: RewriteLevelMeta[] = [
 - High emoji intensity does NOT unlock rephrasing — still ORIGINAL text + emoji only.
 - Distinct options must differ only by emoji choice and/or emoji placement.
 - When adding emoji, insert them beside content words inside the sentence (based on meaning), not only after the final punctuation.
-- Never insert a space before existing punctuation (?, !, ., …). Keep punctuation glued to the preceding word/emoji (e.g. "먹었어💕?" or "먹었어 💕?" — never "먹었어 ?").`,
+- Never insert a space before existing punctuation (?, !, ., …). Keep punctuation glued to the preceding word/emoji (e.g. "먹었어💕?" or "먹었어 💕?" — never "먹었어 ?").
+- Never drop existing punctuation. If the source ends with "?", every option must still end with that same "?".
+- Prefer content-matching emoji next to the words they relate to (e.g. after "밥" use 🍚/🍽️, after "miss"/"보고" use 🥺/💭), not only generic hearts.`,
   },
   {
     value: 1,
@@ -190,7 +192,7 @@ Rules:
 7. If rewrite strength is ORIGINAL, _never_ add or remove additional word to the text except for emojis. This is critical.
 8. Output ONLY the rewritten message text — no quotes, labels, explanations, or bullet prefixes.
 9. Produce distinct alternatives when asked for multiple options (vary within the rewrite-strength limits; at ORIGINAL strength, vary emoji placement/choice only).
-10. Place emoji based on content meaning — attach them next to the words they color (e.g. after “miss”, “love”, “먹었어”), not only as a trailer at the end of the sentence. Mid-phrase / mid-sentence placement is encouraged whenever emoji intensity is above NONE.`;
+10. Choose emoji that fit the message content (semantic match), and place them next to the words they color — not only as a trailer at the end. Examples: food/meal words → 🍚🍽️😋; love/miss → ❤️🥺💕; sleep → 😴🌙; home → 🏠. Mid-phrase placement is encouraged whenever emoji intensity is above NONE. Generic hearts are fine as seasoning, but prefer at least one content-matching emoji when the text clearly implies a topic.`;
 
 export function resolveStyleSnippet(
   styleId: StyleId,
@@ -243,6 +245,75 @@ export function buildSystemPrompt(
   return parts.join("\n\n");
 }
 
+type ContentEmojiCue = {
+  pattern: RegExp;
+  emojis: string[];
+  label: string;
+};
+
+/** Lightweight lexicon: match message topics → suggested emoji. */
+export const CONTENT_EMOJI_CUES: ContentEmojiCue[] = [
+  {
+    pattern: /밥|식사|먹|hungry|eat|food|meal|dinner|lunch|breakfast|brunch/i,
+    emojis: ["🍚", "🍽️", "😋"],
+    label: "food/meal",
+  },
+  {
+    pattern: /커피|coffee|tea|카페|drink|마실/i,
+    emojis: ["☕", "🧋", "🥤"],
+    label: "drink",
+  },
+  {
+    pattern: /사랑|love|좋아해|좋아/i,
+    emojis: ["❤️", "💕", "😍"],
+    label: "love",
+  },
+  {
+    pattern: /보고\s*싶|보고싶|miss|missing|그리워/i,
+    emojis: ["🥺", "💭", "💫"],
+    label: "missing you",
+  },
+  {
+    pattern: /자[야ㄹ]|sleep|tired|졸|굿나잇|good\s*night/i,
+    emojis: ["😴", "🌙", "💤"],
+    label: "sleep",
+  },
+  {
+    pattern: /집|home|들어왔|가는\s*중|on\s*my\s*way/i,
+    emojis: ["🏠", "🚪", "🧸"],
+    label: "home",
+  },
+  {
+    pattern: /비|rain|눈\b|snow|날씨|weather/i,
+    emojis: ["🌧️", "☔", "❄️"],
+    label: "weather",
+  },
+  {
+    pattern: /생일|birthday|축하|congrats|축하해/i,
+    emojis: ["🎂", "🎉", "🥳"],
+    label: "celebration",
+  },
+];
+
+export function findContentEmojiCues(text: string): ContentEmojiCue[] {
+  return CONTENT_EMOJI_CUES.filter((cue) => cue.pattern.test(text));
+}
+
+function findWordIndexForCue(
+  tokens: string[],
+  wordIndexes: number[],
+  cue: ContentEmojiCue,
+): number {
+  for (const idx of wordIndexes) {
+    if (cue.pattern.test(tokens[idx])) return idx;
+  }
+  // Korean cues may sit inside a longer token (먹었어)
+  for (const idx of wordIndexes) {
+    if (cue.pattern.test(tokens[idx].normalize("NFC"))) return idx;
+  }
+  return wordIndexes[0] ?? 0;
+}
+
 /** Concrete mid-content emoji examples derived from the actual source text. */
 export function buildContentEmojiHints(
   text: string,
@@ -264,37 +335,83 @@ export function buildContentEmojiHints(
     return `Content-based placement idea: insert emoji beside the main word before any trailing punctuation. Keep punctuation attached (no space before ?!).`;
   }
 
-  const insertAfterWord = (wordPos: number, emoji: string): string => {
+  const cues = findContentEmojiCues(source);
+  const insertAfterToken = (tokenIdx: number, emoji: string): string => {
     const copy = [...tokens];
-    const idx = wordIndexes[Math.min(wordPos, wordIndexes.length - 1)];
-    copy[idx] = `${copy[idx]} ${emoji}`;
+    copy[tokenIdx] = `${copy[tokenIdx]} ${emoji}`;
     return `${copy.join("")}${punct}`;
   };
 
-  /** Sprinkle one emoji after every content word (strong mid-content pattern). */
+  const insertAfterWord = (wordPos: number, emoji: string): string => {
+    const idx = wordIndexes[Math.min(wordPos, wordIndexes.length - 1)];
+    return insertAfterToken(idx, emoji);
+  };
+
   const sprinkleAll = (emojis: string[]): string => {
     const copy = [...tokens];
     wordIndexes.forEach((idx, i) => {
-      const emoji = emojis[i % emojis.length];
-      copy[idx] = `${copy[idx]} ${emoji}`;
+      copy[idx] = `${copy[idx]} ${emojis[i % emojis.length]}`;
     });
     return `${copy.join("")}${punct}`;
   };
 
   const examples: string[] = [];
-  examples.push(insertAfterWord(0, "❤️"));
-  if (wordIndexes.length >= 2) {
-    examples.push(insertAfterWord(Math.floor((wordIndexes.length - 1) / 2), "🥰"));
+  const cueLines: string[] = [];
+
+  if (cues.length > 0) {
+    for (const cue of cues) {
+      const tokenIdx = findWordIndexForCue(tokens, wordIndexes, cue);
+      const primary = cue.emojis[0];
+      examples.push(insertAfterToken(tokenIdx, primary));
+      cueLines.push(
+        `- Topic "${cue.label}" detected → prefer ${cue.emojis.join(" ")} next to the matching word (e.g. after "${tokens[tokenIdx]}").`,
+      );
+    }
+    // Mix topical + affectionate
+    const firstCue = cues[0];
+    const tokenIdx = findWordIndexForCue(tokens, wordIndexes, firstCue);
+    if (wordIndexes.length >= 2) {
+      const otherIdx =
+        wordIndexes.find((i) => i !== tokenIdx) ?? wordIndexes[wordIndexes.length - 1];
+      const copy = [...tokens];
+      copy[tokenIdx] = `${copy[tokenIdx]} ${firstCue.emojis[0]}`;
+      copy[otherIdx] = `${copy[otherIdx]} 🥰`;
+      examples.push(`${copy.join("")}${punct}`);
+    }
+  } else {
+    examples.push(insertAfterWord(0, "❤️"));
+    if (wordIndexes.length >= 2) {
+      examples.push(
+        insertAfterWord(Math.floor((wordIndexes.length - 1) / 2), "🥰"),
+      );
+    }
+    examples.push(insertAfterWord(wordIndexes.length - 1, "💕"));
   }
-  examples.push(insertAfterWord(wordIndexes.length - 1, "💕"));
+
   if (emojiLevel >= 4) {
-    examples.push(sprinkleAll(["💕", "🥰", "✨", "🥺", "❤️"]));
+    const spray =
+      cues.length > 0
+        ? [...cues.flatMap((c) => c.emojis), "🥰", "✨", "💕"]
+        : ["💕", "🥰", "✨", "🥺", "❤️"];
+    examples.push(sprinkleAll(spray));
+  }
+
+  // Always show a mid-word weave for short EN phrases (medium+)
+  if (emojiLevel >= 2 && wordIndexes.length >= 2) {
+    examples.push(
+      insertAfterWord(0, cues[0]?.emojis[0] ?? "🥺"),
+    );
   }
 
   const unique = [...new Set(examples)];
-  return `Content-based placement examples using THIS message (wording locked; emoji only):
+  const cueBlock =
+    cueLines.length > 0
+      ? `Semantic emoji cues for THIS message:\n${cueLines.join("\n")}\n`
+      : `No strong topic cue detected — affectionate emoji are fine; still place them mid-content.\n`;
+
+  return `${cueBlock}Content-based placement examples using THIS message (wording locked; emoji only):
 ${unique.map((e) => `- ${e}`).join("\n")}
-Required: put emoji BETWEEN words (or after a word but BEFORE final punctuation). Keep "?"/"!" glued — never write a space before punctuation.
+Required: put emoji BETWEEN words (or after a word but BEFORE final punctuation). Keep "?"/"!" glued — never drop them, never write a space before punctuation.
 Bad pattern to avoid: "${core}${punct} ❤️🥰💕" (all emoji only after the final punctuation).`;
 }
 
@@ -320,7 +437,8 @@ Each option must use the exact same wording as the source; vary only emoji choic
 Place emoji based on content — attach them next to the words they emphasize INSIDE the sentence.
 Hard requirements when emoji intensity > NONE:
 - At least one emoji in EVERY option must appear before the final word (not only after trailing punctuation).
-- Do not insert a space before existing punctuation (?, !, .).
+- Do not insert a space before existing punctuation (?, !, .), and do not drop that punctuation.
+- Prefer semantically matching emoji for detected topics (see cues), placed next to the related word (e.g. "밥 🍚", "miss 🥺").
 ${spamExtra}${placementHints}
 No markdown fences, no commentary.
 
