@@ -10,7 +10,9 @@ Phase 1 playground: free-form text → affectionate rewrite. Prove transformatio
 
 - Free-form text input → warmer rewrite
 - Editable system prompt in the UI (sent on every request for fast iteration)
-- Style presets: **Soft**, **Cute**, **Flirty**, **Excited**
+- Soft style (editable style prompt)
+- **Rewrite strength** slider (0–5: Original + emoji → Full rewrite)
+- **Emoji spam** slider (0–5)
 - Multiple rewrite options + **Regenerate**
 - Korean + English (+ code-switch); preserve language and intent
 - Cloud **Gemma 3** via an OpenAI-compatible API
@@ -74,11 +76,14 @@ Without a key, the UI still works in **mock mode** (deterministic sample rewrite
   "text": "Did you eat?",
   "style": "soft",
   "systemPrompt": "(optional override)",
+  "styleSnippet": "(optional Soft style append)",
+  "emojiLevel": 2,
+  "rewriteLevel": 3,
   "count": 3
 }
 ```
 
-Response includes `options`, `mode` (`live` | `mock`), and `model` when applicable.
+`emojiLevel` is `0`–`5` (None → Spam). `rewriteLevel` is `0`–`5` (Original + emoji only → Full rewrite). Response includes `options`, `mode`, `model`, `emojiLevel`, and `rewriteLevel` when applicable.
 
 ## Stack
 

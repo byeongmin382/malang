@@ -2,10 +2,17 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
+  DEFAULT_EMOJI_LEVEL,
+  DEFAULT_REWRITE_LEVEL,
   DEFAULT_SYSTEM_PROMPT,
   defaultStyleSnippets,
+  EMOJI_LEVELS,
+  getEmojiLevelMeta,
+  getRewriteLevelMeta,
   getStylePreset,
-  STYLE_PRESETS,
+  REWRITE_LEVELS,
+  type EmojiLevel,
+  type RewriteLevel,
   type StyleId,
 } from "@/lib/prompts";
 
@@ -14,6 +21,8 @@ type RewriteResponse = {
   mode?: "live" | "mock";
   model?: string | null;
   keySource?: "openrouter" | "openai" | null;
+  emojiLevel?: number;
+  rewriteLevel?: number;
   warning?: string;
   error?: string;
 };
@@ -26,11 +35,16 @@ const PLACEHOLDERS = [
   "사랑해. Love you.",
 ];
 
+const STYLE: StyleId = "soft";
+
 export function Playground() {
   const [text, setText] = useState("");
-  const [style, setStyle] = useState<StyleId>("soft");
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
   const [styleSnippets, setStyleSnippets] = useState(defaultStyleSnippets);
+  const [emojiLevel, setEmojiLevel] = useState<EmojiLevel>(DEFAULT_EMOJI_LEVEL);
+  const [rewriteLevel, setRewriteLevel] = useState<RewriteLevel>(
+    DEFAULT_REWRITE_LEVEL,
+  );
   const [promptOpen, setPromptOpen] = useState(false);
   const [options, setOptions] = useState<string[]>([]);
   const [mode, setMode] = useState<"live" | "mock" | null>(null);
@@ -48,6 +62,8 @@ export function Playground() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const promptId = useId();
   const stylePromptId = useId();
+  const rewriteSliderId = useId();
+  const emojiSliderId = useId();
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setEntered(true));
@@ -76,9 +92,11 @@ export function Playground() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: trimmed,
-          style,
+          style: STYLE,
           systemPrompt,
-          styleSnippet: styleSnippets[style],
+          styleSnippet: styleSnippets[STYLE],
+          emojiLevel,
+          rewriteLevel,
           count: 3,
           seed: Date.now(),
         }),
@@ -113,7 +131,9 @@ export function Playground() {
   }
 
   const busy = loading || isPending;
-  const activePreset = getStylePreset(style);
+  const activePreset = getStylePreset(STYLE);
+  const emojiMeta = getEmojiLevelMeta(emojiLevel);
+  const rewriteMeta = getRewriteLevelMeta(rewriteLevel);
 
   return (
     <div className={`playground ${entered ? "is-entered" : ""}`}>
@@ -157,29 +177,16 @@ export function Playground() {
           }}
         />
 
-        <div className="styles" role="radiogroup" aria-label="Style preset">
-          {STYLE_PRESETS.map((preset) => {
-            const active = style === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                className={`style-btn ${active ? "is-active" : ""}`}
-                onClick={() => setStyle(preset.id)}
-              >
-                <span className="style-label">{preset.label}</span>
-                <span className="style-ko">{preset.labelKo}</span>
-              </button>
-            );
-          })}
+        <div className="soft-badge" aria-label="Style Soft">
+          <span className="soft-badge-label">Soft</span>
+          <span className="soft-badge-ko">{activePreset.labelKo}</span>
+          <span className="soft-badge-desc">{activePreset.description}</span>
         </div>
 
         <aside className="style-effect" aria-live="polite">
           <div className="style-effect-header">
             <label className="style-effect-title" htmlFor={stylePromptId}>
-              Style prompt · appended for {activePreset.label}
+              Style prompt · Soft
             </label>
             <button
               type="button"
@@ -187,28 +194,118 @@ export function Playground() {
               onClick={() =>
                 setStyleSnippets((prev) => ({
                   ...prev,
-                  [style]: activePreset.snippet,
+                  soft: activePreset.snippet,
                 }))
               }
             >
               Reset style
             </button>
           </div>
-          <p className="style-effect-desc">{activePreset.description}</p>
           <textarea
             id={stylePromptId}
             className="style-prompt-input"
-            rows={4}
-            value={styleSnippets[style]}
+            rows={3}
+            value={styleSnippets.soft}
             onChange={(e) =>
               setStyleSnippets((prev) => ({
                 ...prev,
-                [style]: e.target.value,
+                soft: e.target.value,
               }))
             }
             spellCheck={false}
           />
         </aside>
+
+        <div className="control-slider">
+          <div className="control-slider-header">
+            <label className="field-label" htmlFor={rewriteSliderId}>
+              Rewrite strength
+            </label>
+            <span className="control-slider-value" aria-live="polite">
+              {rewriteMeta.label}
+            </span>
+          </div>
+          <div className="control-slider-ends" aria-hidden="true">
+            <span>Original + emoji</span>
+            <span>Full rewrite</span>
+          </div>
+          <input
+            id={rewriteSliderId}
+            className="control-range"
+            type="range"
+            min={0}
+            max={5}
+            step={1}
+            value={rewriteLevel}
+            onChange={(e) =>
+              setRewriteLevel(Number(e.target.value) as RewriteLevel)
+            }
+            aria-valuetext={rewriteMeta.label}
+          />
+          <div className="control-ticks" aria-hidden="true">
+            {REWRITE_LEVELS.map((level) => (
+              <button
+                key={level.value}
+                type="button"
+                className={`control-tick ${rewriteLevel === level.value ? "is-active" : ""}`}
+                onClick={() => setRewriteLevel(level.value)}
+                tabIndex={-1}
+              >
+                {level.shortLabel}
+              </button>
+            ))}
+          </div>
+          <p className="control-guidance-hint">{rewriteMeta.guidance}</p>
+        </div>
+
+        <div className="control-slider">
+          <div className="control-slider-header">
+            <label className="field-label" htmlFor={emojiSliderId}>
+              Emoji spam
+            </label>
+            <span className="control-slider-value" aria-live="polite">
+              {emojiMeta.label}
+              {emojiMeta.preview ? (
+                <span className="control-slider-preview" aria-hidden="true">
+                  {" "}
+                  {emojiMeta.preview}
+                </span>
+              ) : (
+                <span className="control-slider-preview is-empty" aria-hidden="true">
+                  {" "}
+                  ·
+                </span>
+              )}
+            </span>
+          </div>
+          <input
+            id={emojiSliderId}
+            className="control-range"
+            type="range"
+            min={0}
+            max={5}
+            step={1}
+            value={emojiLevel}
+            onChange={(e) =>
+              setEmojiLevel(Number(e.target.value) as EmojiLevel)
+            }
+            aria-valuetext={emojiMeta.label}
+          />
+          <div className="control-ticks" aria-hidden="true">
+            {EMOJI_LEVELS.map((level) => (
+              <button
+                key={level.value}
+                type="button"
+                className={`control-tick ${emojiLevel === level.value ? "is-active" : ""}`}
+                onClick={() => setEmojiLevel(level.value)}
+                tabIndex={-1}
+              >
+                {level.shortLabel}
+              </button>
+            ))}
+          </div>
+          <p className="control-guidance-hint">{emojiMeta.guidance}</p>
+        </div>
 
         <div className="actions">
           <button
@@ -246,8 +343,8 @@ export function Playground() {
           {promptOpen && (
             <div id={promptId} className="prompt-body">
               <p className="prompt-hint">
-                Base system prompt. The style prompt above is appended on every
-                rewrite.
+                Base system prompt. Soft style, rewrite strength, and emoji
+                intensity are appended on every rewrite.
               </p>
               <label className="field-label" htmlFor="malang-base-prompt">
                 Base system prompt
@@ -288,7 +385,9 @@ export function Playground() {
               Live
               {keySource ? ` · ${keySource}` : ""}
               {" · "}
-              {model ?? "Gemma 3"} · {style}
+              {model ?? "Gemma 3"} · soft ·{" "}
+              {rewriteMeta.label.toLowerCase()} · emoji{" "}
+              {emojiMeta.label.toLowerCase()}
             </p>
           )}
         </div>
