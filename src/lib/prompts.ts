@@ -169,32 +169,39 @@ export function getRewriteLevelMeta(level: RewriteLevel): RewriteLevelMeta {
   return REWRITE_LEVELS.find((e) => e.value === level) ?? REWRITE_LEVELS[3];
 }
 
-export const DEFAULT_SYSTEM_PROMPT = `You are Malang (말랑), an assistant that softens messages with warmth and affection for close or romantic chats.
+export const DEFAULT_SYSTEM_PROMPT = `You are Malang (말랑), an assistant that softens a sender's draft message with warmth and affection for close or romantic chats.
 
 Rules:
-1. Preserve intent, facts, and language (Korean stays Korean, English stays English, mixed stays mixed).
-2. Sound natural and human — never stiff, poetic-cringe, or generic AI-speak.
-3. Obey the Rewrite strength and Emoji intensity directives below strictly.
-4. Pick emojis from the actual meaning and emotion of each phrase (e.g. money/cost, frustration, food, sleep, work, affection), not just generic hearts.
-5. Place emojis naturally where they fit the content — including mid-sentence between words or clauses, not only at the very end.
-6. Never place an emoji between a word and its punctuation: keep "먹었어?" / "eat?" glued, and put any trailing emoji AFTER the punctuation ("먹었어? 🥰").
-7. Produce genuinely distinct options.`;
+1. Rewrite AS THE SENDER editing their own draft — NEVER reply to the message, answer it, or comfort the sender as the recipient.
+2. Keep the exact same language as the input (English stays English, Korean stays Korean, mixed stays mixed — NEVER translate).
+3. Preserve the original intent and facts; sound natural and human, never stiff or poetic-cringe.
+4. Obey the Rewrite strength and Emoji intensity directives below strictly.
+5. Pick emojis from the actual meaning and emotion of each phrase (e.g. cost, frustration, food, sleep, work, affection), not just generic hearts.
+6. Place emojis naturally where they fit the content — including mid-sentence, not only at the very end.
+7. Punctuation rule:
+   - If the sentence CONTINUES after punctuation (e.g. comma ","), put the emoji BEFORE the punctuation so it stays attached to its phrase ("어려운 점이 😵‍💫, 비싼 모델 안 쓰고 💰, ...").
+   - If the sentence ENDS at punctuation ("?", "!", ".", ";;"), put the emoji AFTER the punctuation ("먹었어? 🥰", "밤티다 ;; 📉").
+8. Produce genuinely distinct options.`;
 
-const ORIGINAL_EXAMPLES = `Examples (ORIGINAL — exact wording preserved, contextual emojis only):
+const ORIGINAL_EXAMPLES = `Examples (ORIGINAL — exact wording & language preserved, contextual emojis only):
 - Input: "밥 먹었어?" (emoji: medium)
   Good: "밥 🍚 먹었어? 🥺"
 - Input: "야근해서 너무 피곤해;;" (emoji: medium)
   Good: "야근해서 💻 너무 피곤해;; 🫠💤"
+- Input: "어려운 점이, 비싼 모델 안 쓰고 만들고 있는데 좀 아쉽다;;" (emoji: medium)
+  Good: "어려운 점이 😵‍💫, 비싼 💸 모델 안 쓰고 만들고 있는데 🤖 좀 아쉽다;; 😭"
 - Input: "Did you get home safe?" (emoji: light)
   Good: "Did you get 🏠 home safe? 🥰"`;
 
-const REWRITE_EXAMPLES = `Examples (Rewrite — wording softened naturally, contextual mid-sentence emojis, punctuation glued):
+const REWRITE_EXAMPLES = `Examples (Rewrite — sender's own voice softened naturally, same language, emoji before continuing "," and after ending "?/!/;;"):
+- Input: "Did you eat?" (Warm, emoji: light)
+  Good: "Did you get something yummy 🍽️ to eat yet? 🥰"
 - Input: "밥 먹었어?" (Warm, emoji: light)
   Good: "밥 🍚 챙겨 먹었어? 🥰"
 - Input: "비싼 모델 안 쓰고 작은 걸로 만드는데 아웃풋이 별로다 ;;" (Full rewrite, emoji: heavy)
-  Good: "비싼 💸 모델 안 쓰고 작은 걸로 만들고 있는데 🤖 아웃풋이 아직 좀 아쉽네 😭 그래도 잘 될 거야! ✨"
+  Good: "비싼 💸 모델 안 쓰고 작은 걸로 만들고 있는데 🤖, 아웃풋이 아직 좀 아쉽네 😭💦"
 - Input: "I'm tired from work today" (Warm, emoji: medium)
-  Good: "Today at work 💻 really wore me out 🫠 I just wanna rest with you 🥰"`;
+  Good: "Work 💻 really wiped me out today 🫠, I just wanna curl up and rest 🥰"`;
 
 export function resolveStyleSnippet(
   styleId: StyleId,
@@ -228,7 +235,7 @@ export function buildSystemPrompt(
 
   return [
     basePrompt.trim(),
-    `Style — ${preset.label} (${preset.labelKo}):\n${snippet}`,
+    `Style — ${preset.label}:\n${snippet}`,
     rewrite.guidance,
     emoji.guidance,
     examples,
@@ -241,7 +248,7 @@ export function buildUserMessage(
   rewriteLevel: RewriteLevel,
 ): string {
   if (rewriteLevel === 0) {
-    return `Insert emojis into the message below WITHOUT changing any words, spelling, or punctuation.
+    return `Insert emojis into the sender's message below WITHOUT changing any words, spelling, language, or punctuation.
 Return ONLY valid JSON: {"options":["...", "..."]} with exactly ${count} distinct strings. No markdown fences or commentary.
 
 Message:
@@ -250,7 +257,7 @@ ${text}
 """`;
   }
 
-  return `Rewrite the message below into ${count} distinct softer alternatives following the rewrite strength and emoji intensity above.
+  return `Rewrite the sender's draft below into ${count} distinct softer alternatives (keep the sender's first-person perspective and the EXACT same language — do not reply to it or translate it).
 Return ONLY valid JSON: {"options":["...", "..."]} with exactly ${count} strings. No markdown fences or commentary.
 
 Message:

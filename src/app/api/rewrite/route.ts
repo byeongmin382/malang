@@ -143,7 +143,7 @@ export async function POST(request: Request) {
 
   const payload: Record<string, unknown> = {
     model,
-    temperature: rewriteLevel === 0 ? 0.5 : 0.9,
+    temperature: rewriteLevel === 0 ? 0.5 : 0.75,
     max_tokens: 768,
     messages: [
       { role: "system", content: fullSystem },

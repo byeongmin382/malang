@@ -80,7 +80,7 @@ async function loadPrompts() {
 function stripEmoji(s) {
   return s
     .replace(/\p{Extended_Pictographic}/gu, "")
-    .replace(/\uFE0F/g, "")
+    .replace(/[\u200D\uFE0E\uFE0F]/g, "")
     .replace(/\s+([?!…\.。？！,;])/gu, "$1")
     .replace(/\s+/g, " ")
     .trim();
@@ -90,16 +90,21 @@ function stripEmoji(s) {
 function hasMidEmoji(s) {
   const trimmed = s.trim();
   const withoutTrail = trimmed
-    .replace(/(?:[?!…\.。？！;]+)(?:\s*\p{Extended_Pictographic}\uFE0F?)+$/u, (m) =>
+    .replace(/(?:[?!…\.。？！;]+)(?:\s*\p{Extended_Pictographic}[\u200D\uFE0F\p{Extended_Pictographic}]*)+$/u, (m) =>
       m[0],
     )
-    .replace(/(?:\s*\p{Extended_Pictographic}\uFE0F?)+$/u, "");
+    .replace(/(?:\s*\p{Extended_Pictographic}[\u200D\uFE0F\p{Extended_Pictographic}]*)+$/u, "");
   return /\p{Extended_Pictographic}/u.test(withoutTrail);
 }
 
-/** Bad: emoji between a word character and punctuation (e.g. "해 🥰?"). */
-function hasEmojiBeforePunct(s) {
-  return /\S\s*\p{Extended_Pictographic}\uFE0F?\s*[?!…\.。？！,]/u.test(s);
+/** Bad: emoji between a word and sentence-ENDING punctuation (e.g. "먹었어 🥰?"). Continuing commas ("점이 😵‍💫,") are OK. */
+function hasEmojiBeforeEndPunct(s) {
+  return /\S\s*\p{Extended_Pictographic}\uFE0F?\s*[?!…\.。？！]/u.test(s);
+}
+
+/** Bad: emoji floating right AFTER a continuing comma (e.g. "점이, 😵‍💫 비싼"). */
+function hasEmojiAfterComma(s) {
+  return /,\s*\p{Extended_Pictographic}/u.test(s);
 }
 
 function flattenOptions(options) {
@@ -186,7 +191,7 @@ const CASES = [
     text: HARD_KO_VENT,
     rewriteLevel: 5,
     emojiLevel: 5,
-    forbidRegex: /[🌧️☔⛈️☂️]/u,
+    forbidRegex: /🌧|☔|⛈|☂/u,
     forbidReason: "false rain emoji triggered by '비싼'",
   },
   {
@@ -194,7 +199,7 @@ const CASES = [
     text: HARD_KO_VENT,
     rewriteLevel: 0,
     emojiLevel: 3,
-    forbidRegex: /[🌧️☔⛈️☂️]/u,
+    forbidRegex: /🌧|☔|⛈|☂/u,
     forbidReason: "false rain emoji triggered by '비싼'",
   },
   {
@@ -226,6 +231,8 @@ const CASES = [
     text: "Did you eat?",
     rewriteLevel: 3,
     emojiLevel: 2,
+    forbidRegex: /[가-힣]/,
+    forbidReason: "translated English input into Korean",
   },
 ];
 
@@ -252,7 +259,7 @@ async function runForModel(model, prompts) {
     let options;
     try {
       options = await callLlm(model, system, user, {
-        temperature: c.rewriteLevel === 0 ? 0.5 : 0.9,
+        temperature: c.rewriteLevel === 0 ? 0.5 : 0.75,
       });
     } catch (err) {
       console.error("ERROR", err.message);
@@ -310,14 +317,24 @@ async function runForModel(model, prompts) {
       }
     }
 
-    const badPunct = options.filter(hasEmojiBeforePunct);
-    if (badPunct.length > 0) {
+    const badEndPunct = options.filter(hasEmojiBeforeEndPunct);
+    if (badEndPunct.length > 0) {
       console.log(
-        `  FAIL emoji-before-punct: ${badPunct.length} option(s) insert emoji between word and punctuation`,
+        `  FAIL emoji-before-end-punct: ${badEndPunct.length} option(s) put emoji before sentence-ending punctuation`,
       );
       failed++;
     } else if (c.emojiLevel >= 1) {
-      console.log("  ok no emoji between word and punctuation");
+      console.log("  ok no emoji before sentence-ending punctuation");
+    }
+
+    const badAfterComma = options.filter(hasEmojiAfterComma);
+    if (badAfterComma.length > 0) {
+      console.log(
+        `  FAIL emoji-after-comma: ${badAfterComma.length} option(s) put emoji after continuing comma`,
+      );
+      failed++;
+    } else if (c.text.includes(",") && c.emojiLevel >= 1) {
+      console.log("  ok no emoji after continuing comma");
     }
   }
 
