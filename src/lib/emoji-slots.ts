@@ -126,24 +126,24 @@ export function slotBudgetGuidance(
   const lastIdx = Math.max(0, slotCount - 1);
   const spreadHint =
     slotCount >= 2
-      ? `Include at least one mid-sentence index (< ${lastIdx}) AND index ${lastIdx} — never put all emojis only on index ${lastIdx}.`
-      : `Place emojis on index 0.`;
+      ? `Include at least one mid-sentence key (< "${lastIdx}") AND "${lastIdx}" — never put emojis only on "${lastIdx}".`
+      : `Use key "0".`;
 
   switch (emojiLevel) {
     case 0:
       return "Place 0 emojis.";
     case 1:
-      return "Place exactly 1 contextual emoji total (1 entry).";
+      return "Use exactly 1 key with 1 emoji.";
     case 2:
       return slotCount >= 2
-        ? `Place 1–2 contextual emojis total (1–2 entries). You may use a mid-sentence index (< ${lastIdx}) or index ${lastIdx}.`
-        : "Place 1–2 contextual emojis on index 0.";
+        ? `Use 1–2 keys with 1 emoji each (mid-sentence or "${lastIdx}").`
+        : `Use key "0" with 1–2 emojis.`;
     case 3:
-      return `Place 2–4 contextual emojis total across at least 2 different indices. ${spreadHint}`;
+      return `Use 2–3 different keys with 1 emoji per key (2–4 emojis total). ${spreadHint}`;
     case 4:
-      return `Place 4–6 playful, contextual emojis total spread across 2–4 indices (each "e" can hold 1–2 emojis). ${spreadHint}`;
+      return `Use 2–4 different keys with 1–2 emojis per key (4–6 emojis total). ${spreadHint}`;
     case 5:
-      return `Place 6–9 expressive, contextual emojis total spread across multiple indices (each "e" can hold 1–3 emojis, e.g. mid-sentence phrases + 2–3 at index ${lastIdx}). ${spreadHint}`;
+      return `Use multiple keys with 1–3 emojis per key (6–9 emojis total, mixing mid-sentence phrases and "${lastIdx}"). ${spreadHint}`;
   }
 }
 
@@ -159,10 +159,55 @@ function normalizePick(item: unknown): EmojiSlotPick | null {
   return { i: idx, e: clean };
 }
 
+function extractPicksFromOption(opt: unknown): EmojiSlotPick[] {
+  if (Array.isArray(opt)) {
+    return opt
+      .map(normalizePick)
+      .filter((p): p is EmojiSlotPick => p !== null);
+  }
+  if (opt && typeof opt === "object") {
+    const picks: EmojiSlotPick[] = [];
+    for (const [k, v] of Object.entries(opt as Record<string, unknown>)) {
+      const idx = Number(k);
+      if (Number.isFinite(idx) && typeof v === "string") {
+        const clean = sanitizeEmojiOnly(v);
+        if (clean) picks.push({ i: idx, e: clean });
+      }
+    }
+    return picks;
+  }
+  return [];
+}
+
+/** Try standard JSON parse first, then light bracket repair for small local models. */
+function tryParseOptionsJson(cleaned: string): unknown[] | null {
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) return null;
+
+  const slice = cleaned.slice(start, end + 1);
+  const candidates = [
+    slice,
+    // Common 2B slip: missing one closing `]` right before final `}`
+    slice.replace(/\}\s*\}$/, "}]}"),
+    slice.replace(/\]\s*\}$/, "]]}"),
+  ];
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate) as { options?: unknown };
+      if (Array.isArray(parsed.options)) return parsed.options;
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
+}
+
 /**
  * Parse structured slot-based JSON:
- *   {"options": [[{"i":0,"e":"🍚"},{"i":1,"e":"🥰"}], ...]}
- * Also accepts object maps like {"0":"🍚","1":"🥰"} per option.
+ *   Primary (flat map per option): {"options": [{"0":"🍚","1":"🥰"}, ...]}
+ *   Also supports array-of-objects: {"options": [[{"i":0,"e":"🍚"}], ...]}
  */
 export function parseSlotOptions(
   content: string,
@@ -174,37 +219,12 @@ export function parseSlotOptions(
     .replace(/```/g, "")
     .trim();
 
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start === -1 || end === -1 || end <= start) return [];
-
-  let parsed: { options?: unknown };
-  try {
-    parsed = JSON.parse(cleaned.slice(start, end + 1)) as { options?: unknown };
-  } catch {
-    return [];
-  }
-
-  if (!Array.isArray(parsed.options)) return [];
+  const rawOptions = tryParseOptionsJson(cleaned);
+  if (!rawOptions) return [];
 
   const results: string[] = [];
-  for (const opt of parsed.options) {
-    let picks: EmojiSlotPick[] = [];
-
-    if (Array.isArray(opt)) {
-      picks = opt
-        .map(normalizePick)
-        .filter((p): p is EmojiSlotPick => p !== null);
-    } else if (opt && typeof opt === "object") {
-      for (const [k, v] of Object.entries(opt as Record<string, unknown>)) {
-        const idx = Number(k);
-        if (Number.isFinite(idx) && typeof v === "string") {
-          const clean = sanitizeEmojiOnly(v);
-          if (clean) picks.push({ i: idx, e: clean });
-        }
-      }
-    }
-
+  for (const opt of rawOptions) {
+    const picks = extractPicksFromOption(opt);
     if (picks.length > 0) {
       results.push(applyEmojiSlots(text, picks));
     }

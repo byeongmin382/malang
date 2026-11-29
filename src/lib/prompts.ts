@@ -179,7 +179,7 @@ export const DEFAULT_SYSTEM_PROMPT = `You are Malang (말랑), an assistant that
 
 Rules:
 1. Rewrite AS THE SENDER editing their own draft — NEVER reply to the message, answer it, or comfort the sender as the recipient.
-2. Keep the exact same language as the input (English stays English, Korean stays Korean, mixed stays mixed — NEVER translate).
+2. Keep the exact same language AND speech level as the input (English stays English, Korean stays Korean, mixed stays mixed — NEVER translate; Korean 반말 stays 반말 and 존댓말 stays 존댓말, NEVER switch 반말 to 존댓말).
 3. Preserve the original intent and facts; sound natural and human, never stiff or poetic-cringe.
 4. Obey the Rewrite strength and Emoji intensity directives below strictly.
 5. Pick emojis from the actual meaning and emotion of each phrase (e.g. cost, frustration, food, sleep, work, affection), not just generic hearts.
@@ -191,20 +191,20 @@ Rules:
 
 const ORIGINAL_SLOT_SYSTEM_ADDENDUM = `ORIGINAL MODE (Word-Slot Emoji Picker):
 The caller already holds the exact original words as numbered slots [0], [1], [2], ... and splices your emojis into the text deterministically (putting emojis before continuing commas and after ending punctuation automatically).
-Do NOT output any words or rewritten text — output ONLY JSON slot picks:
-{"options": [[{"i": <slot_index>, "e": "<emoji(s)>"}], ...]}
+Do NOT output any words or rewritten text — output ONLY JSON where each option is a flat map from slot index (as a string key) to emoji(s):
+{"options": [{"0": "🍚", "1": "🥰"}, ...]}
 
 Slot picking rules:
-- Each "i" is an integer slot index from the numbered list.
-- Each "e" contains ONLY emoji characters (1–3 emojis, no letters or punctuation).
+- Each key is a slot index string like "0", "4", "16" from the numbered list.
+- Each value contains ONLY emoji characters (no letters, words, or punctuation).
 - Pick emojis that fit the exact meaning and emotion of that specific word/clause.
 - Make each option genuinely distinct in emoji choice and placement.
 
 Examples:
 - Slots: [0] 밥 | [1] 먹었어? (Spam)
-  {"options":[[{"i":0,"e":"🍚😋"},{"i":1,"e":"🥺💕✨🥰"}],[{"i":0,"e":"🍽️🥢"},{"i":1,"e":"❤️😊✨💛"}],[{"i":0,"e":"🍲🤤"},{"i":1,"e":"🥰💖🥺✨"}]]}
+  {"options":[{"0":"🍚😋","1":"🥺💕✨🥰"},{"0":"🍽️🥢","1":"❤️😊✨💛"},{"0":"🍲🤤","1":"🥰💖🥺✨"}]}
 - Slots: [0] 어려운 | [1] 점이, | [2] 비싼 | [3] 모델 | [4] 안 | [5] 쓰고, | [6] 아웃풋이 | [7] 밤티다 ;; (Medium)
-  {"options":[[{"i":1,"e":"😵‍💫"},{"i":2,"e":"💸"},{"i":7,"e":"😭"}],[{"i":1,"e":"😥"},{"i":5,"e":"💰"},{"i":7,"e":"🫠📉"}],[{"i":0,"e":"🤯"},{"i":3,"e":"🤖"},{"i":7,"e":"🥺💦"}]]}`;
+  {"options":[{"1":"😵‍💫","2":"💸","7":"😭"},{"1":"😥","5":"💰","7":"🫠"},{"0":"🤯","3":"🤖","7":"📉"}]}`;
 
 const REWRITE_EXAMPLES = `Examples (Rewrite — sender's own voice softened naturally, same language, emoji before continuing "," and after ending "?/!/;;"):
 - Input: "Did you eat?" (Warm, emoji: light)
@@ -275,13 +275,13 @@ export function buildUserMessage(
     const formatted = formatSlotsForPrompt(slots);
     const budget = slotBudgetGuidance(emojiLevel, slots.length);
     return `Pick emoji slots for this message. ${budget}
-Return ONLY valid JSON: {"options": [[{"i": 0, "e": "..."}], ...]} with exactly ${count} distinct options. No words, no markdown fences, no commentary.
+Return ONLY valid JSON: {"options": [{"0": "..."}, ...]} with exactly ${count} distinct object maps. No words, no markdown fences, no commentary.
 
 Slots:
 ${formatted}`;
   }
 
-  return `Rewrite the sender's draft below into ${count} distinct softer alternatives (keep the sender's first-person perspective and the EXACT same language — do not reply to it or translate it).
+  return `Rewrite the sender's draft below into ${count} distinct softer alternatives (keep the sender's first-person perspective, the EXACT same language, and the same Korean politeness/반말 — do not reply to it, translate it, or switch 반말 to 존댓말).
 Return ONLY valid JSON: {"options":["...", "..."]} with exactly ${count} strings. No markdown fences or commentary.
 
 Message:

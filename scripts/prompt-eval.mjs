@@ -186,6 +186,10 @@ async function callLlm(
     ],
   };
 
+  if (isLocal) {
+    payload.response_format = { type: "json_object" };
+  }
+
   applyThinkingDisable(payload, model, isLocal);
 
   const res = await fetch(`${baseUrl}/chat/completions`, {
