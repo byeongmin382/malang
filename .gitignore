@@ -23,6 +23,9 @@
 # misc
 .DS_Store
 *.pem
+*.key
+*.p12
+*.pfx
 
 # debug
 npm-debug.log*
@@ -30,9 +33,21 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# secrets / local env — never commit API keys
+.env
+.env.*
 !.env.example
+!.env*.example
+.env.local
+.env.*.local
+.env.development.local
+.env.test.local
+.env.production.local
+secrets/
+**/secrets/
+*.secret
+credentials.json
+service-account*.json
 
 # vercel
 .vercel

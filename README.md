@@ -63,6 +63,8 @@ Without a key, the UI still works in **mock mode** (deterministic sample rewrite
 | `OPENROUTER_SITE_URL` | no | repo URL | Optional OpenRouter `HTTP-Referer` |
 | `OPENROUTER_APP_NAME` | no | `Malang Phase 1` | Optional OpenRouter `X-Title` |
 
+**Never commit keys.** `.env`, `.env.local`, and other `.env.*` files (except `.env.example`) are gitignored. Put secrets only in `.env.local` locally, or in [Cursor Secrets](https://cursor.com/dashboard?tab=secrets) / your Cloud Agent environment — never in chat or in the repo.
+
 ## API
 
 `POST /api/rewrite`
