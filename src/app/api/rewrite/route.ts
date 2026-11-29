@@ -3,6 +3,7 @@ import { resolveLlmConfig } from "@/lib/llm";
 import { mockRewrite } from "@/lib/mock";
 import {
   buildSystemPrompt,
+  clampEmojiLevel,
   DEFAULT_SYSTEM_PROMPT,
   type StyleId,
   STYLE_PRESETS,
@@ -14,6 +15,8 @@ type RewriteBody = {
   systemPrompt?: string;
   /** Editable style append block (overrides default preset snippet) */
   styleSnippet?: string;
+  /** 0–5 emoji intensity (Emoji spam slider) */
+  emojiLevel?: number;
   count?: number;
   /** Client seed so mock Regenerate can vary without an API key */
   seed?: number;
@@ -53,7 +56,7 @@ export async function POST(request: Request) {
   const styleRaw = typeof body.style === "string" ? body.style : "soft";
   if (!isStyleId(styleRaw)) {
     return NextResponse.json(
-      { error: "style must be soft, cute, flirty, or excited" },
+      { error: "style must be soft" },
       { status: 400 },
     );
   }
@@ -72,6 +75,7 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  const emojiLevel = clampEmojiLevel(body.emojiLevel);
   const count = parseCount(body.count);
   const seed =
     typeof body.seed === "number" && Number.isFinite(body.seed)
@@ -81,10 +85,11 @@ export async function POST(request: Request) {
   const { apiKey, baseUrl, model, keySource } = resolveLlmConfig();
   if (!apiKey) {
     return NextResponse.json({
-      options: mockRewrite(text, styleRaw, count, seed),
+      options: mockRewrite(text, styleRaw, count, seed, emojiLevel),
       mode: "mock" as const,
       model: null,
       keySource: null,
+      emojiLevel,
     });
   }
 
@@ -92,6 +97,7 @@ export async function POST(request: Request) {
     systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
     styleRaw,
     styleSnippet,
+    emojiLevel,
   );
 
   const userMessage = `Rewrite the message below into ${count} distinct affectionate alternatives.
@@ -142,16 +148,21 @@ ${text}
       const detail = await response.text().catch(() => "");
       console.error("LLM error", response.status, detail);
       return NextResponse.json({
-        options: mockRewrite(text, styleRaw, count, seed),
+        options: mockRewrite(text, styleRaw, count, seed, emojiLevel),
         mode: "mock" as const,
         model,
         keySource,
+        emojiLevel,
         warning: `LLM request failed (${response.status}); using mock fallback.`,
       });
     }
 
     const data = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> | null } }>;
+      choices?: Array<{
+        message?: {
+          content?: string | Array<{ type?: string; text?: string }> | null;
+        };
+      }>;
     };
     const rawContent = data.choices?.[0]?.message?.content;
     const content = normalizeContent(rawContent);
@@ -159,10 +170,11 @@ ${text}
 
     if (options.length === 0) {
       return NextResponse.json({
-        options: mockRewrite(text, styleRaw, count, seed),
+        options: mockRewrite(text, styleRaw, count, seed, emojiLevel),
         mode: "mock" as const,
         model,
         keySource,
+        emojiLevel,
         warning: "Could not parse model output; using mock fallback.",
       });
     }
@@ -172,14 +184,16 @@ ${text}
       mode: "live" as const,
       model,
       keySource,
+      emojiLevel,
     });
   } catch (error) {
     console.error("Rewrite failed", error);
     return NextResponse.json({
-      options: mockRewrite(text, styleRaw, count, seed),
+      options: mockRewrite(text, styleRaw, count, seed, emojiLevel),
       mode: "mock" as const,
       model,
       keySource,
+      emojiLevel,
       warning: "LLM unreachable; using mock fallback.",
     });
   }
