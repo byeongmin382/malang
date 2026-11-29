@@ -1,5 +1,10 @@
 package com.malang.app.ime
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,11 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -22,36 +27,33 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.malang.app.core.MalangPrompts
-import com.malang.app.ui.MalangAccent
-import com.malang.app.ui.MalangAccentDeep
-import com.malang.app.ui.MalangBgDeep
-import com.malang.app.ui.MalangBgMid
-import com.malang.app.ui.MalangBorder
-import com.malang.app.ui.MalangError
-import com.malang.app.ui.MalangInk
-import com.malang.app.ui.MalangInkSoft
-import com.malang.app.ui.MalangSurface
-import java.util.Locale
+import com.malang.app.ui.ArcadeBlack
+import com.malang.app.ui.ArcadeCoral
+import com.malang.app.ui.ArcadeGold
+import com.malang.app.ui.ArcadeInk
+import com.malang.app.ui.ArcadeInkSoft
+import com.malang.app.ui.ArcadePanel
+import com.malang.app.ui.ArcadeSurface
+import kotlin.math.roundToInt
+
+private val INTENSITY_FACES = listOf("🙂", "😊", "😍", "🤩", "💥")
 
 @Composable
 fun MalangKeyboardUi(
     state: ImeUiState,
-    onSelectRewriteLevel: (Int) -> Unit,
     onSelectEmojiLevel: (Int) -> Unit,
     onRefreshDraft: () -> Unit,
     onMalangIt: () -> Unit,
@@ -60,14 +62,11 @@ fun MalangKeyboardUi(
     onSwitchBack: () -> Unit,
     onOpenSetupApp: () -> Unit,
 ) {
+    val intensity = state.emojiLevel.coerceIn(1, 5)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(MalangBgMid, MalangBgDeep, Color(0xFFFFF8F4)),
-                ),
-            )
+            .background(ArcadeBlack)
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.TopCenter,
@@ -78,46 +77,25 @@ fun MalangKeyboardUi(
                 .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Top bar: brand + latency pill + Undo + Back to keyboard
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Column {
                     Text(
-                        text = "말랑",
-                        fontSize = 20.sp,
+                        text = "이모지네이터",
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = MalangAccentDeep,
+                        color = Color.White,
                     )
-                    val pillText = buildString {
-                        if (state.lastBackend != null) append(state.lastBackend.label)
-                        else if (state.modelReady) append("E2B")
-                        else append("No model")
-                        state.lastTotalMs?.let { ms ->
-                            append(" · ")
-                            append(formatShortMs(ms))
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color(0x99FFFFFF),
-                        border = BorderStroke(1.dp, MalangBorder),
-                    ) {
-                        Text(
-                            text = pillText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MalangInkSoft,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
+                    Text(
+                        text = "이모지 폭격기",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ArcadeGold,
+                    )
                 }
-
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -128,58 +106,55 @@ fun MalangKeyboardUi(
                             shape = RoundedCornerShape(999.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(32.dp),
+                            border = BorderStroke(1.dp, Color(0xFF5A463C)),
                         ) {
-                            Text("Undo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Undo", fontSize = 12.sp, color = ArcadeInkSoft)
                         }
                     }
-
                     OutlinedButton(
                         onClick = onSwitchBack,
                         shape = RoundedCornerShape(999.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier.height(32.dp),
+                        border = BorderStroke(1.dp, Color(0xFF5A463C)),
                     ) {
-                        Text("Back ⌨️", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MalangInk)
+                        Text("Back ⌨️", fontSize = 12.sp, color = ArcadeInkSoft)
                     }
                 }
             }
 
-            // Password / sensitive field guard
             if (state.sensitiveField) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MalangSurface),
-                    border = BorderStroke(1.dp, MalangBorder),
+                    colors = CardDefaults.cardColors(containerColor = ArcadeSurface),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "Password field detected — Malang is paused for privacy.",
+                            text = "비밀번호 칸이에요. 이모지네이터는 여기서 쉬어요.",
                             fontSize = 13.sp,
-                            color = MalangInkSoft,
+                            color = ArcadeInkSoft,
                         )
                         Button(
                             onClick = onSwitchBack,
                             shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MalangAccent),
+                            colors = ButtonDefaults.buttonColors(containerColor = ArcadeCoral),
                         ) {
-                            Text("Switch back to keyboard")
+                            Text("이전 키보드", color = Color.White)
                         }
                     }
                 }
                 return@Column
             }
 
-            // Model missing prompt
             if (!state.modelReady) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MalangSurface),
-                    border = BorderStroke(1.dp, MalangBorder),
+                    colors = CardDefaults.cardColors(containerColor = ArcadeSurface),
                 ) {
                     Row(
                         modifier = Modifier
@@ -189,29 +164,27 @@ fun MalangKeyboardUi(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Gemma 4 E2B isn't downloaded yet.",
+                            text = "아직 휴대폰에 준비되지 않았어요.",
                             fontSize = 13.sp,
-                            color = MalangInk,
+                            color = ArcadeInk,
                             modifier = Modifier.weight(1f),
                         )
                         Button(
                             onClick = onOpenSetupApp,
                             shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MalangAccent),
+                            colors = ButtonDefaults.buttonColors(containerColor = ArcadeCoral),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
-                            Text("Open Malang", fontSize = 12.sp)
+                            Text("앱 열기", fontSize = 12.sp, color = Color.White)
                         }
                     }
                 }
             }
 
-            // Draft preview + Malang it CTA
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MalangSurface),
-                border = BorderStroke(1.dp, MalangBorder),
+                colors = CardDefaults.cardColors(containerColor = ArcadeSurface),
             ) {
                 Row(
                     modifier = Modifier
@@ -226,80 +199,102 @@ fun MalangKeyboardUi(
                             .clickable(onClick = onRefreshDraft),
                     ) {
                         Text(
-                            text = if (state.isSelection) "SELECTED TEXT (tap to refresh)" else "ACTIVE DRAFT (tap to refresh)",
+                            text = if (state.isSelection) "선택한 글" else "지금 글",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MalangInkSoft,
+                            color = ArcadeInkSoft,
                         )
                         Text(
-                            text = state.draftText.ifBlank { "Type a message in your keyboard, then switch here" },
+                            text = state.draftText.ifBlank { "키보드로 적고 여기로 넘어오세요" },
                             fontSize = 13.sp,
-                            color = if (state.draftText.isBlank()) MalangInkSoft else MalangInk,
+                            color = if (state.draftText.isBlank()) ArcadeInkSoft else ArcadeInk,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-
                     Button(
                         onClick = onMalangIt,
                         enabled = !state.busy,
                         shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MalangAccent),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ArcadeCoral,
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFF5A3028),
+                            disabledContentColor = Color(0xFFB9A498),
+                        ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.height(36.dp),
                     ) {
                         Text(
-                            text = when {
-                                state.busy -> "Softening…"
-                                state.options.isNotEmpty() -> "Again"
-                                else -> "Malang it"
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = "바꾸기!",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
                         )
                     }
                 }
             }
 
-            // Compact 6-step Rewrite + Emoji selectors (fast single-tap inside IME)
-            LevelPillRow(
-                label = "Rewrite",
-                items = MalangPrompts.REWRITE_LEVELS.map { it.value to it.shortLabel },
-                selected = state.rewriteLevel,
-                onSelect = onSelectRewriteLevel,
-            )
-            LevelPillRow(
-                label = "Emoji",
-                items = listOf(
-                    0 to "None",
-                    1 to "♡",
-                    2 to "❤️",
-                    3 to "Med",
-                    4 to "Heavy",
-                    5 to "Spam",
-                ),
-                selected = state.emojiLevel,
-                onSelect = onSelectEmojiLevel,
-            )
-
-            if (state.busy) {
-                LinearProgressIndicator(
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MalangAccent,
-                    trackColor = MalangBgMid,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "강도",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ArcadeInk,
+                    )
+                    Text(
+                        text = INTENSITY_FACES[intensity - 1],
+                        fontSize = 16.sp,
+                    )
+                }
+                Slider(
+                    value = intensity.toFloat(),
+                    onValueChange = { onSelectEmojiLevel(it.roundToInt().coerceIn(1, 5)) },
+                    valueRange = 1f..5f,
+                    steps = 3,
+                    colors = SliderDefaults.colors(
+                        thumbColor = ArcadeGold,
+                        activeTrackColor = lerpWarm(intensity),
+                        inactiveTrackColor = Color(0xFF3A2A24),
+                    ),
                 )
-            }
-
-            state.errorText?.let { err ->
-                Text(text = err, fontSize = 12.sp, color = MalangError)
-            }
-            state.statusText?.let { status ->
-                if (state.errorText == null) {
-                    Text(text = status, fontSize = 12.sp, color = MalangInkSoft)
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    INTENSITY_FACES.forEachIndexed { index, face ->
+                        val level = index + 1
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSelectEmojiLevel(level) }
+                                .padding(vertical = 2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = face,
+                                fontSize = if (level == intensity) 18.sp else 14.sp,
+                            )
+                        }
+                    }
                 }
             }
 
-            // Scrollable rewrite option cards (compact keyboard height)
+            if (state.busy) {
+                EmojiMarquee()
+            }
+
+            state.errorText?.let { err ->
+                Text(text = err, fontSize = 12.sp, color = Color(0xFFFF8A7A))
+            }
+            if (!state.busy) {
+                state.statusText?.let { status ->
+                    if (state.errorText == null) {
+                        Text(text = status, fontSize = 12.sp, color = ArcadeInkSoft)
+                    }
+                }
+            }
+
             if (state.options.isNotEmpty()) {
                 Column(
                     modifier = Modifier
@@ -315,11 +310,11 @@ fun MalangKeyboardUi(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (applied) Color(0xFFFFE7EF) else MalangSurface,
+                                containerColor = if (applied) Color(0xFF3A2018) else ArcadeSurface,
                             ),
                             border = BorderStroke(
                                 width = if (applied) 1.5.dp else 1.dp,
-                                color = if (applied) MalangAccent else MalangBorder,
+                                color = if (applied) ArcadeCoral else Color(0xFF3A2A24),
                             ),
                         ) {
                             Row(
@@ -333,73 +328,58 @@ fun MalangKeyboardUi(
                                     text = option,
                                     fontSize = 14.sp,
                                     lineHeight = 20.sp,
-                                    color = MalangInk,
+                                    color = ArcadeInk,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = if (applied) "Applied" else "Use",
+                                    text = if (applied) "적용됨" else "사용",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MalangAccentDeep,
+                                    color = ArcadeGold,
                                     modifier = Modifier.padding(start = 10.dp),
                                 )
                             }
                         }
                     }
                 }
-            } else if (!state.busy && state.draftText.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
             }
         }
     }
 }
 
 @Composable
-private fun LevelPillRow(
-    label: String,
-    items: List<Pair<Int, String>>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun EmojiMarquee() {
+    val strip = "😀 😍 🤩 💥 🔥 ✨ 💖 😜 🥳 😎 💫 ⭐ "
+    val transition = rememberInfiniteTransition(label = "emoji-strip")
+    val shift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = -280f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+        ),
+        label = "emoji-shift",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(ArcadePanel),
     ) {
         Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = MalangInkSoft,
-            modifier = Modifier.widthIn(min = 48.dp),
+            text = strip + strip + strip,
+            fontSize = 16.sp,
+            modifier = Modifier.offset(x = shift.dp),
+            maxLines = 1,
         )
-        items.forEach { (value, text) ->
-            val isActive = value == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isActive) MalangAccent else Color(0x99FFFFFF))
-                    .clickable { onSelect(value) }
-                    .padding(vertical = 5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = text,
-                    fontSize = 11.sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isActive) Color.White else MalangInk,
-                    maxLines = 1,
-                )
-            }
-        }
     }
 }
 
-private fun formatShortMs(ms: Long): String {
-    return if (ms >= 1000L) {
-        String.format(Locale.US, "%.1fs", ms / 1000.0)
-    } else {
-        "${ms}ms"
-    }
+private fun lerpWarm(level: Int): Color {
+    val t = ((level - 1) / 4f).coerceIn(0f, 1f)
+    return Color(
+        red = ArcadeCoral.red + (ArcadeGold.red - ArcadeCoral.red) * t,
+        green = ArcadeCoral.green + (ArcadeGold.green - ArcadeCoral.green) * t,
+        blue = ArcadeCoral.blue + (ArcadeGold.blue - ArcadeCoral.blue) * t,
+    )
 }

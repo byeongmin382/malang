@@ -41,8 +41,8 @@ data class ImeUiState(
     val sensitiveField: Boolean = false,
     val draftText: String = "",
     val isSelection: Boolean = false,
-    val rewriteLevel: Int = 3,
-    val emojiLevel: Int = 2,
+    val rewriteLevel: Int = 0,
+    val emojiLevel: Int = 3,
     val busy: Boolean = false,
     val statusText: String? = null,
     val errorText: String? = null,
@@ -92,11 +92,11 @@ class MalangImeService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
 
         app = application as MalangApp
-        rewriteLevelState = app.prefs.rewriteLevel
-        emojiLevelState = app.prefs.emojiLevel
+        rewriteLevelState = 0
+        emojiLevelState = app.prefs.emojiLevel.coerceIn(1, 5)
         uiState = uiState.copy(
             modelReady = app.modelStorage.isModelReady(),
-            rewriteLevel = rewriteLevelState,
+            rewriteLevel = 0,
             emojiLevel = emojiLevelState,
             lastBackend = app.malangEngine.currentBackend,
         )
@@ -110,7 +110,6 @@ class MalangImeService :
                 MalangTheme {
                     MalangKeyboardUi(
                         state = uiState,
-                        onSelectRewriteLevel = ::onSelectRewriteLevel,
                         onSelectEmojiLevel = ::onSelectEmojiLevel,
                         onRefreshDraft = ::refreshDraft,
                         onMalangIt = ::triggerRewrite,
@@ -129,8 +128,8 @@ class MalangImeService :
         attachTreeOwnersToDecorView()
         app.cancelIdleUnload()
 
-        rewriteLevelState = app.prefs.rewriteLevel
-        emojiLevelState = app.prefs.emojiLevel
+        rewriteLevelState = 0
+        emojiLevelState = app.prefs.emojiLevel.coerceIn(1, 5)
 
         val sensitive = InputFieldHelper.isSensitiveField(editorInfo)
         val modelReady = app.modelStorage.isModelReady()
@@ -140,7 +139,7 @@ class MalangImeService :
             uiState = ImeUiState(
                 modelReady = modelReady,
                 sensitiveField = true,
-                rewriteLevel = rewriteLevelState,
+                rewriteLevel = 0,
                 emojiLevel = emojiLevelState,
                 lastBackend = app.malangEngine.currentBackend,
             )
@@ -212,18 +211,11 @@ class MalangImeService :
         decorView.setViewTreeSavedStateRegistryOwner(this)
     }
 
-    private fun onSelectRewriteLevel(level: Int) {
-        val clamped = level.coerceIn(0, 5)
-        rewriteLevelState = clamped
-        app.prefs.rewriteLevel = clamped
-        uiState = uiState.copy(rewriteLevel = clamped)
-    }
-
     private fun onSelectEmojiLevel(level: Int) {
-        val clamped = level.coerceIn(0, 5)
+        val clamped = level.coerceIn(1, 5)
         emojiLevelState = clamped
         app.prefs.emojiLevel = clamped
-        uiState = uiState.copy(emojiLevel = clamped)
+        uiState = uiState.copy(emojiLevel = clamped, rewriteLevel = 0)
     }
 
     private fun refreshDraft() {
@@ -234,7 +226,7 @@ class MalangImeService :
             draftText = captured?.text.orEmpty(),
             isSelection = captured?.isSelection ?: false,
             errorText = null,
-            statusText = if (captured == null) "Type a draft first, then tap Refresh." else null,
+            statusText = if (captured == null) "먼저 글을 적고 새로고침 해 주세요." else null,
         )
     }
 
@@ -255,19 +247,18 @@ class MalangImeService :
         val draft = uiState.draftText.trim()
         if (draft.isEmpty()) {
             uiState = uiState.copy(
-                statusText = "No draft detected — type in your regular keyboard first.",
+                statusText = "글이 없어요. 평소 키보드로 먼저 적어 주세요.",
                 errorText = null,
             )
             return
         }
 
-        val rLevel = uiState.rewriteLevel
-        val eLevel = uiState.emojiLevel
+        val eLevel = uiState.emojiLevel.coerceIn(1, 5)
         val modelReady = app.modelStorage.isModelReady()
-        if (!modelReady && !(rLevel == 0 && eLevel == 0)) {
+        if (!modelReady) {
             uiState = uiState.copy(
                 modelReady = false,
-                errorText = "Download Gemma 4 E2B in the Malang app first.",
+                errorText = "이모지네이터 앱에서 먼저 받아 주세요.",
             )
             return
         }
@@ -276,11 +267,9 @@ class MalangImeService :
         uiState = uiState.copy(
             busy = true,
             errorText = null,
-            statusText = if (app.malangEngine.isLoaded || (rLevel == 0 && eLevel == 0)) {
-                "Softening…"
-            } else {
-                "Warming up Gemma 4 E2B…"
-            },
+            statusText = null,
+            rewriteLevel = 0,
+            emojiLevel = eLevel,
         )
 
         rewriteJob = serviceScope.launch {
@@ -288,7 +277,7 @@ class MalangImeService :
                 val res = app.malangEngine.rewrite(
                     modelFile = app.modelStorage.modelFile,
                     text = draft,
-                    rewriteLevel = rLevel,
+                    rewriteLevel = 0,
                     emojiLevel = eLevel,
                     count = 3,
                     preferGpu = app.prefs.preferGpu,
@@ -299,7 +288,7 @@ class MalangImeService :
                     appliedIndex = null,
                     lastBackend = res.backend,
                     lastTotalMs = res.totalMs,
-                    statusText = if (res.options.isEmpty()) "Could not parse options — tap Regenerate." else null,
+                    statusText = if (res.options.isEmpty()) "다시 바꾸기!를 눌러 주세요." else null,
                     errorText = null,
                 )
             } catch (_: CancellationException) {
@@ -331,11 +320,11 @@ class MalangImeService :
                 appliedIndex = index,
                 undoText = originalBeforeApply.ifEmpty { null },
                 undoSelectionOnly = selectionOnly,
-                statusText = "Applied! Tap Back ⌨️ to send or Undo to revert.",
+                statusText = "바꿨어요. 보내려면 Back, 원래 글은 Undo.",
                 errorText = null,
             )
         } else {
-            uiState = uiState.copy(errorText = "Could not update the text field.")
+            uiState = uiState.copy(errorText = "입력창을 바꾸지 못했어요.")
         }
     }
 
@@ -351,7 +340,7 @@ class MalangImeService :
                 appliedIndex = null,
                 undoText = null,
                 draftText = original,
-                statusText = "Restored original draft.",
+                statusText = "원래 글로 되돌렸어요.",
                 errorText = null,
             )
         }

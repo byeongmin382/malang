@@ -13,9 +13,9 @@ On-device **Gemma 4 E2B** Android rewrite keyboard powered by Google AI Edge **L
 2. Download the **`malang-0.2.<versionCode>-debug`** artifact, unzip `malang-0.2.<versionCode>-debug.apk`, and tap to install. The version matches the APK `versionName`.
    - Debug APKs are signed with the stable key in `android/keystore/debug.keystore`, and each CI build gets a higher `versionCode`.
    - The APK already on your phone was signed with an older one-off CI key, so **this next install still needs one uninstall**. After that, later APKs update in place and keep the downloaded Gemma 4 E2B model.
-3. Open **Malang · 말랑** → tap **Enable Malang Keyboard** → toggle **Malang · 말랑** ON in Android Keyboard Settings.
-4. Open KakaoTalk, Messages, Notes (or the test box inside Malang), type your plain draft in Samsung Keyboard / Gboard, tap the **keyboard / globe** icon → choose **Malang · 말랑**.
-5. Pick Rewrite & Emoji levels, tap **Malang it**, tap any option card to replace your draft (or **Undo** to revert), then tap **Back ⌨️** to send!
+3. Open **이모지네이터** → turn the keyboard on in Android settings.
+4. Open KakaoTalk, Messages, or Notes, type with Samsung Keyboard or Gboard, then switch to **이모지네이터**.
+5. Pick **강도**, tap **바꾸기!**, tap a card (or **Undo**), then **Back ⌨️**.
 
 ## Build locally with Android Studio / Gradle
 
