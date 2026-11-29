@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Malang" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#FFE4EC</item>
+        <item name="android:navigationBarColor">#FFF8F4</item>
+    </style>
+</resources>
