@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { resolveLlmConfig } from "@/lib/llm";
+import { parseSlotOptions } from "@/lib/emoji-slots";
+import { applyThinkingDisable, resolveLlmConfig } from "@/lib/llm";
 import { mockRewrite } from "@/lib/mock";
 import {
   buildSystemPrompt,
+  buildUserMessage,
   clampEmojiLevel,
   clampRewriteLevel,
   DEFAULT_SYSTEM_PROMPT,
@@ -20,6 +22,8 @@ type RewriteBody = {
   emojiLevel?: number;
   /** 0–5 rewrite strength (Original → Full rewrite) */
   rewriteLevel?: number;
+  /** Optional allowlisted model id (or "env" for OPENAI_MODEL default) */
+  model?: string;
   count?: number;
   /** Client seed so mock Regenerate can vary without an API key */
   seed?: number;
@@ -86,8 +90,22 @@ export async function POST(request: Request) {
       ? Math.floor(body.seed)
       : Date.now();
 
-  const { apiKey, baseUrl, model, keySource } = resolveLlmConfig();
-  if (!apiKey) {
+  const { apiKey, baseUrl, model, isLocal, keySource, canCallLive } =
+    resolveLlmConfig(body.model);
+
+  // ORIGINAL + Emoji None requires zero LLM tokens and has one deterministic output.
+  if (rewriteLevel === 0 && emojiLevel === 0) {
+    return NextResponse.json({
+      options: [text],
+      mode: canCallLive ? ("live" as const) : ("mock" as const),
+      model: canCallLive ? model : null,
+      keySource,
+      emojiLevel,
+      rewriteLevel,
+    });
+  }
+
+  if (!canCallLive) {
     return NextResponse.json({
       options: mockRewrite(
         text,
@@ -113,19 +131,14 @@ export async function POST(request: Request) {
     rewriteLevel,
   );
 
-  const userMessage = `Rewrite the message below into ${count} distinct affectionate alternatives.
-
-Return ONLY a JSON object of the form {"options":["...","..."]} with exactly ${count} strings. No markdown fences, no commentary.
-
-Message:
-"""
-${text}
-"""`;
+  const userMessage = buildUserMessage(text, count, rewriteLevel, emojiLevel);
 
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
   };
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  }
 
   // OpenRouter leaderboard headers (harmless on other OpenAI-compatible hosts)
   if (baseUrl.includes("openrouter.ai") || keySource === "openrouter") {
@@ -141,20 +154,23 @@ ${text}
     headers["X-Title"] = title;
   }
 
+  const payload: Record<string, unknown> = {
+    model,
+    temperature: rewriteLevel === 0 ? 0.6 : 0.75,
+    max_tokens: 1024,
+    messages: [
+      { role: "system", content: fullSystem },
+      { role: "user", content: userMessage },
+    ],
+  };
+
+  applyThinkingDisable(payload, model, isLocal);
+
   try {
-    // Gemma 3 via OpenRouter may not honor response_format; ask in-prompt and parse robustly.
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        model,
-        temperature: 0.9,
-        max_tokens: 512,
-        messages: [
-          { role: "system", content: fullSystem },
-          { role: "user", content: userMessage },
-        ],
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {
@@ -174,7 +190,7 @@ ${text}
         keySource,
         emojiLevel,
         rewriteLevel,
-        warning: `LLM request failed (${response.status}); using mock fallback.`,
+        warning: `LLM request failed (${response.status}) on ${model}; using mock fallback.`,
       });
     }
 
@@ -187,7 +203,11 @@ ${text}
     };
     const rawContent = data.choices?.[0]?.message?.content;
     const content = normalizeContent(rawContent);
-    const options = parseOptions(content, count);
+
+    const options =
+      rewriteLevel === 0
+        ? parseSlotOptions(content, text, count)
+        : parseOptions(content, count);
 
     if (options.length === 0) {
       return NextResponse.json({
@@ -250,6 +270,19 @@ function normalizeContent(
   return "";
 }
 
+function flattenStringOptions(options: unknown[]): string[] {
+  const out: string[] = [];
+  for (const item of options) {
+    if (typeof item === "string") {
+      const trimmed = item.trim();
+      if (trimmed) out.push(trimmed);
+    } else if (Array.isArray(item)) {
+      out.push(...flattenStringOptions(item));
+    }
+  }
+  return out;
+}
+
 function parseOptions(content: string, count: number): string[] {
   const cleaned = content
     .replace(/```(?:json)?/gi, "")
@@ -261,11 +294,7 @@ function parseOptions(content: string, count: number): string[] {
     try {
       const parsed = JSON.parse(jsonSlice) as { options?: unknown };
       if (Array.isArray(parsed.options)) {
-        return parsed.options
-          .filter((item): item is string => typeof item === "string")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .slice(0, count);
+        return flattenStringOptions(parsed.options).slice(0, count);
       }
     } catch {
       // fall through

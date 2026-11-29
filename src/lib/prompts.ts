@@ -1,3 +1,9 @@
+import {
+  formatSlotsForPrompt,
+  slotBudgetGuidance,
+  tokenizeForEmojiSlots,
+} from "./emoji-slots";
+
 export type StyleId = "soft";
 
 export type StylePreset = {
@@ -19,6 +25,10 @@ export const STYLE_PRESETS: StylePreset[] = [
   },
 ];
 
+/** Soft style when rewrite strength is ORIGINAL — must not conflict with wording lock. */
+export const SOFT_STYLE_ORIGINAL_SNIPPET =
+  "Tone: soft and tender — express warmth ONLY through emoji choice and placement. Do not rephrase or change any non-emoji characters.";
+
 /** 0 = none … 5 = emoji spam. Slider value sent to the LLM as guidance. */
 export type EmojiLevel = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -37,8 +47,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     label: "None",
     shortLabel: "None",
     preview: "",
-    guidance:
-      "Emoji intensity: NONE. Do not use any emoji or emoji-like symbols.",
+    guidance: "Emoji intensity: NONE. Do not use any emoji.",
   },
   {
     value: 1,
@@ -46,7 +55,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Hint",
     preview: "♡",
     guidance:
-      "Emoji intensity: HINT. At most one soft emoji total across the whole message, optional — words carry the warmth.",
+      "Emoji intensity: HINT. Exactly 1 contextual emoji across the message.",
   },
   {
     value: 2,
@@ -54,7 +63,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Light",
     preview: "❤️",
     guidance:
-      "Emoji intensity: LIGHT. About 1–2 affectionate emoji (e.g. ❤️ 🥰). Keep them secondary to the words.",
+      "Emoji intensity: LIGHT. 1–2 contextual emojis placed naturally (mid-sentence or at the end).",
   },
   {
     value: 3,
@@ -62,7 +71,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Med",
     preview: "❤️🥰",
     guidance:
-      "Emoji intensity: MEDIUM. About 2–4 affectionate emoji woven naturally (❤️ 🥰 💕 🥺).",
+      "Emoji intensity: MEDIUM. 2–4 contextual emojis matching the actual topic and emotion — place at least one mid-sentence, NOT all at the end.",
   },
   {
     value: 4,
@@ -70,7 +79,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Heavy",
     preview: "❤️🥰💕",
     guidance:
-      "Emoji intensity: HEAVY. Several emoji (roughly 4–7), playful and expressive, still readable as a message.",
+      "Emoji intensity: HEAVY. 4–6 playful, context-matching emojis: put 1–2 mid-sentence right after key words/clauses AND 2–3 at the end — NEVER clump all emojis only at the end.",
   },
   {
     value: 5,
@@ -78,7 +87,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Spam",
     preview: "❤️🥰💕✨🥺",
     guidance:
-      "Emoji intensity: SPAM. Lean into lots of affectionate emoji (💕🥰❤️✨🥺🔥 and similar) — playful overload is OK, but keep the original meaning intact.",
+      "Emoji intensity: SPAM. At least 6–8 expressive, context-matching emojis scattered across multiple mid-sentence phrases AND at the end — NEVER dump all of them only at the end.",
   },
 ];
 
@@ -100,42 +109,42 @@ export const REWRITE_LEVELS: RewriteLevelMeta[] = [
     label: "Original",
     shortLabel: "Orig",
     guidance:
-      "Rewrite strength: ORIGINAL. Keep the user's wording EXACTLY — same words, order, punctuation, and spelling. Only apply the emoji intensity instruction (add/remove emoji as directed). Do not soften phrasing, elongate words, or rephrase anything.",
+      "Rewrite strength: ORIGINAL (strict, slot-based). Original wording is locked in code — pick only contextual emojis and word slot indices.",
   },
   {
     value: 1,
     label: "Tiny touch",
     shortLabel: "Tiny",
     guidance:
-      "Rewrite strength: TINY TOUCH. Keep almost all original wording. At most a minimal softener (e.g. a trailing ~ or one gentle particle). No full rephrase. Emoji per the emoji intensity instruction.",
+      "Rewrite strength: TINY TOUCH. Keep almost all original wording; at most one gentle softener (e.g. a trailing ~ or softer ending).",
   },
   {
     value: 2,
     label: "Light edit",
     shortLabel: "Light",
     guidance:
-      "Rewrite strength: LIGHT EDIT. Stay close to the original sentence. Small affectionate tweaks only (a softer verb, light warmth). Most words should still match the input. Emoji per the emoji intensity instruction.",
+      "Rewrite strength: LIGHT EDIT. Stay close to the original phrasing with small affectionate tweaks for warmth.",
   },
   {
     value: 3,
     label: "Warm rewrite",
     shortLabel: "Warm",
     guidance:
-      "Rewrite strength: WARM REWRITE. Freely rephrase for softer affection while keeping the same meaning, length ballpark, and language. Emoji per the emoji intensity instruction.",
+      "Rewrite strength: WARM REWRITE. Rephrase naturally into softer, warmer partner-talk while keeping the exact meaning, language, and rough length.",
   },
   {
     value: 4,
     label: "Expressive",
     shortLabel: "Expr",
     guidance:
-      "Rewrite strength: EXPRESSIVE. Clear affectionate rewrite — more playful or tender wording is fine as long as intent and language stay the same. Emoji per the emoji intensity instruction.",
+      "Rewrite strength: EXPRESSIVE. Clearly rephrase with affectionate, relationship-native warmth while keeping intent and language intact.",
   },
   {
     value: 5,
     label: "Full rewrite",
     shortLabel: "Full",
     guidance:
-      "Rewrite strength: FULL REWRITE. Fully rewrite into a warmer, more affectionate message. Preserve meaning and language only — wording may change freely. Emoji per the emoji intensity instruction.",
+      "Rewrite strength: FULL REWRITE. Do NOT copy the input verbatim — actively rewrite the phrasing into a warmer, softer, affectionate version while preserving the exact meaning, nuance, and language.",
   },
 ];
 
@@ -166,19 +175,63 @@ export function getRewriteLevelMeta(level: RewriteLevel): RewriteLevelMeta {
   return REWRITE_LEVELS.find((e) => e.value === level) ?? REWRITE_LEVELS[3];
 }
 
-export const DEFAULT_SYSTEM_PROMPT = `You are Malang (말랑), a rewrite assistant that softens messages with love.
-
-Your job: transform the user's message into warmer, more affectionate versions suitable for romantic or close conversations — without changing meaning or language — following the rewrite-strength and emoji-intensity instructions appended below.
+export const DEFAULT_SYSTEM_PROMPT = `You are Malang (말랑), an assistant that softens a sender's draft message with warmth and affection for close or romantic chats.
 
 Rules:
-1. Preserve intent exactly. Never invent facts, requests, or commitments.
-2. Preserve the user's language. Korean stays Korean; English stays English; code-switching stays mixed in the same pattern.
-3. Preserve personality. Amplify affection; do not flatten voice into generic AI speak.
-4. Follow the rewrite-strength instruction appended below exactly — it controls how much wording may change.
-5. Follow the emoji intensity instruction appended below exactly — it overrides any other emoji habits.
-6. Unless rewrite strength is FULL REWRITE, keep length close to the original (usually within ~1.5×), not counting emoji.
-7. Output ONLY the rewritten message text — no quotes, labels, explanations, or bullet prefixes.
-8. Produce distinct alternatives when asked for multiple options (vary within the rewrite-strength limits; at ORIGINAL strength, vary emoji placement/choice only).`;
+1. Rewrite AS THE SENDER editing their own draft — NEVER reply to the message, answer it, or comfort the sender as the recipient.
+2. Keep the exact same language AND speech level / formality as the input (English stays English, Korean stays Korean, mixed stays mixed — NEVER translate; casual stays casual, polite stays polite).
+3. Preserve the original intent and facts; sound natural and human, never stiff or poetic-cringe.
+4. Obey the Rewrite strength and Emoji intensity directives below strictly.
+5. Pick emojis from the actual meaning and emotion of each phrase (e.g. cost, frustration, food, sleep, work, affection), not just generic hearts.
+6. Place emojis naturally where they fit the content — including mid-sentence, not only at the very end.
+7. Punctuation rule:
+   - If the sentence CONTINUES after punctuation (e.g. comma ","), put the emoji BEFORE the punctuation so it stays attached to its phrase ("어려운 점이 😵‍💫, 비싼 모델 안 쓰고 💰, ...").
+   - If the sentence ENDS at punctuation ("?", "!", ".", ";;"), put the emoji AFTER the punctuation ("먹었어? 🥰", "밤티다 ;; 📉").
+8. Produce genuinely distinct options.`;
+
+const ORIGINAL_SLOT_SYSTEM_ADDENDUM = `ORIGINAL MODE (Word-Slot Emoji Picker):
+The caller already holds the exact original words as numbered slots [0], [1], [2], ... and splices your emojis into the text deterministically (putting emojis before continuing commas and after ending punctuation automatically).
+Do NOT output any words or rewritten text — output ONLY JSON where each option is a flat map from slot index (as a string key) to emoji(s):
+{"options": [{"0": "🍚", "1": "🥰"}, ...]}
+
+Slot picking rules:
+- Each key is a slot index string like "0", "4", "16" from the numbered list.
+- Each value contains ONLY emoji characters (no letters, words, or punctuation).
+- Pick emojis that fit the exact meaning and emotion of that specific word/clause.
+- Make each option genuinely distinct in emoji choice and placement.
+
+Examples:
+- Slots: [0] 밥 | [1] 먹었어? (Spam)
+  {"options":[{"0":"🍚😋","1":"🥺💕✨🥰"},{"0":"🍽️🥢","1":"❤️😊✨💛"},{"0":"🍲🤤","1":"🥰💖🥺✨"}]}
+- Slots: [0] 어려운 | [1] 점이, | [2] 비싼 | [3] 모델 | [4] 안 | [5] 쓰고, | [6] 아웃풋이 | [7] 밤티다 ;; (Medium)
+  {"options":[{"1":"😵‍💫","2":"💸","7":"😭"},{"1":"😥","5":"💰","7":"🫠"},{"0":"🤯","3":"🤖","7":"📉"}]}`;
+
+const REWRITE_EXAMPLES = `Examples (Rewrite — sender's own voice softened naturally, same language, emoji before continuing "," and after ending "?/!/;;"):
+- Input: "Did you eat?" (Warm, emoji: light)
+  Good: "Did you get something yummy 🍽️ to eat yet? 🥰"
+- Input: "밥 먹었어?" (Warm, emoji: light)
+  Good: "밥 🍚 챙겨 먹었어? 🥰"
+- Input: "비싼 모델 안 쓰고 작은 걸로 만드는데 아웃풋이 별로다 ;;" (Full rewrite, emoji: spam — 6+ emojis spread across clauses, NOT end-only)
+  Good: "비싼 💸 모델 안 쓰고 작은 걸로 🤖 열심히 만들고 있는데 💻, 아웃풋이 아직 좀 아쉽네 😭💦🥺✨"
+- Input: "I'm tired from work today" (Warm, emoji: medium)
+  Good: "Work 💻 really wiped me out today 🫠, I just wanna curl up and rest 🥰"`;
+
+export function resolveStyleSnippet(
+  styleId: StyleId,
+  styleSnippet: string | undefined,
+  rewriteLevel: RewriteLevel,
+): string {
+  const preset = STYLE_PRESETS.find((p) => p.id === styleId) ?? STYLE_PRESETS[0];
+  const custom = styleSnippet?.trim();
+
+  if (rewriteLevel === 0) {
+    if (!custom || custom === preset.snippet) return SOFT_STYLE_ORIGINAL_SNIPPET;
+    return `${SOFT_STYLE_ORIGINAL_SNIPPET}\nUser style notes (emoji/tone only — wording stays locked):\n${custom}`;
+  }
+
+  if (custom) return custom;
+  return preset.snippet;
+}
 
 export function buildSystemPrompt(
   basePrompt: string,
@@ -188,17 +241,57 @@ export function buildSystemPrompt(
   rewriteLevel: RewriteLevel = DEFAULT_REWRITE_LEVEL,
 ): string {
   const preset = STYLE_PRESETS.find((p) => p.id === styleId) ?? STYLE_PRESETS[0];
-  const snippet = styleSnippet?.trim() || preset.snippet;
+  const snippet = resolveStyleSnippet(styleId, styleSnippet, rewriteLevel);
   const emoji = getEmojiLevelMeta(emojiLevel);
   const rewrite = getRewriteLevelMeta(rewriteLevel);
-  return `${basePrompt.trim()}
 
-Style preset — ${preset.label} (${preset.labelKo}):
-${snippet}
+  if (rewriteLevel === 0) {
+    return [
+      basePrompt.trim(),
+      `Style — ${preset.label}:\n${snippet}`,
+      rewrite.guidance,
+      emoji.guidance,
+      ORIGINAL_SLOT_SYSTEM_ADDENDUM,
+    ].join("\n\n");
+  }
 
-${rewrite.guidance}
+  return [
+    basePrompt.trim(),
+    `Style — ${preset.label}:\n${snippet}`,
+    rewrite.guidance,
+    emoji.guidance,
+    REWRITE_EXAMPLES,
+  ].join("\n\n");
+}
 
-${emoji.guidance}`;
+export function buildUserMessage(
+  text: string,
+  count: number,
+  rewriteLevel: RewriteLevel,
+  emojiLevel: EmojiLevel = DEFAULT_EMOJI_LEVEL,
+): string {
+  if (rewriteLevel === 0) {
+    const { slots } = tokenizeForEmojiSlots(text);
+    const formatted = formatSlotsForPrompt(slots);
+    const budget = slotBudgetGuidance(emojiLevel, slots.length);
+    return `Pick emoji slots for this message. ${budget}
+Return ONLY valid JSON: {"options": [{"0": "..."}, ...]} with exactly ${count} distinct object maps. No words, no markdown fences, no commentary.
+
+Slots:
+${formatted}`;
+  }
+
+  const speechRule = /[가-힣]/.test(text)
+    ? "the sender's first-person perspective, Korean language, and exact same speech level (반말 stays 반말, 존댓말 stays 존댓말 — never switch 반말 to 존댓말)"
+    : "the sender's first-person perspective, formality, and the EXACT same language as the input (never translate to another language)";
+
+  return `Rewrite the sender's draft below into ${count} distinct softer alternatives (keep ${speechRule} — do not reply to it).
+Return ONLY valid JSON: {"options":["...", "..."]} with exactly ${count} strings. No markdown fences or commentary.
+
+Message:
+"""
+${text}
+"""`;
 }
 
 export function defaultStyleSnippets(): Record<StyleId, string> {

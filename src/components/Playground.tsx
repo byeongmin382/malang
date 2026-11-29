@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { MODEL_OPTIONS, type ModelOptionId } from "@/lib/llm";
 import {
   DEFAULT_EMOJI_LEVEL,
   DEFAULT_REWRITE_LEVEL,
@@ -20,7 +21,7 @@ type RewriteResponse = {
   options?: string[];
   mode?: "live" | "mock";
   model?: string | null;
-  keySource?: "openrouter" | "openai" | null;
+  keySource?: "openrouter" | "openai" | "local" | null;
   emojiLevel?: number;
   rewriteLevel?: number;
   warning?: string;
@@ -39,6 +40,7 @@ const STYLE: StyleId = "soft";
 
 export function Playground() {
   const [text, setText] = useState("");
+  const [selectedModel, setSelectedModel] = useState<ModelOptionId>("env");
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
   const [styleSnippets, setStyleSnippets] = useState(defaultStyleSnippets);
   const [emojiLevel, setEmojiLevel] = useState<EmojiLevel>(DEFAULT_EMOJI_LEVEL);
@@ -49,9 +51,9 @@ export function Playground() {
   const [options, setOptions] = useState<string[]>([]);
   const [mode, setMode] = useState<"live" | "mock" | null>(null);
   const [model, setModel] = useState<string | null>(null);
-  const [keySource, setKeySource] = useState<"openrouter" | "openai" | null>(
-    null,
-  );
+  const [keySource, setKeySource] = useState<
+    "openrouter" | "openai" | "local" | null
+  >(null);
   const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
@@ -93,6 +95,7 @@ export function Playground() {
         body: JSON.stringify({
           text: trimmed,
           style: STYLE,
+          model: selectedModel,
           systemPrompt,
           styleSnippet: styleSnippets[STYLE],
           emojiLevel,
@@ -124,7 +127,10 @@ export function Playground() {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedIndex(index);
-      window.setTimeout(() => setCopiedIndex((c) => (c === index ? null : c)), 1600);
+      window.setTimeout(
+        () => setCopiedIndex((c) => (c === index ? null : c)),
+        1600,
+      );
     } catch {
       setError("Could not copy to clipboard");
     }
@@ -176,6 +182,35 @@ export function Playground() {
             }
           }}
         />
+
+        <div className="model-picker">
+          <span className="field-label">Model</span>
+          <div className="model-grid" role="radiogroup" aria-label="LLM model">
+            {MODEL_OPTIONS.map((option) => {
+              const active = selectedModel === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`model-btn ${active ? "is-active" : ""}`}
+                  onClick={() => setSelectedModel(option.id)}
+                >
+                  <span className="model-label">{option.label}</span>
+                  <span className="model-tag">{option.tag}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="model-note">
+            Locked-in on-device target: <strong>Gemma 4 E2B</strong> (run
+            locally via Ollama with{" "}
+            <code>OPENAI_BASE_URL=http://localhost:11434/v1</code> and{" "}
+            <code>OPENAI_MODEL=gemma4:e2b</code>). OpenRouter options let you
+            compare against Gemma 4 26B A4B or Gemma 3 4B.
+          </p>
+        </div>
 
         <div className="soft-badge" aria-label="Style Soft">
           <span className="soft-badge-label">Soft</span>
@@ -271,7 +306,10 @@ export function Playground() {
                   {emojiMeta.preview}
                 </span>
               ) : (
-                <span className="control-slider-preview is-empty" aria-hidden="true">
+                <span
+                  className="control-slider-preview is-empty"
+                  aria-hidden="true"
+                >
                   {" "}
                   ·
                 </span>
@@ -343,8 +381,8 @@ export function Playground() {
           {promptOpen && (
             <div id={promptId} className="prompt-body">
               <p className="prompt-hint">
-                Base system prompt. Soft style, rewrite strength, and emoji
-                intensity are appended on every rewrite.
+                Base system prompt. Soft style, rewrite strength, emoji
+                intensity, and few-shot examples are appended on every rewrite.
               </p>
               <label className="field-label" htmlFor="malang-base-prompt">
                 Base system prompt
@@ -375,9 +413,9 @@ export function Playground() {
           {!error && warning && <p className="status warn">{warning}</p>}
           {!error && mode === "mock" && !warning && (
             <p className="status muted">
-              Mock mode — no API key in this runtime. Cursor Secrets apply on
-              the published app; for local use set{" "}
-              <code>OPENROUTER_API_KEY</code> in <code>.env.local</code>.
+              Mock mode — no API key in this runtime. For local use set{" "}
+              <code>OPENROUTER_API_KEY</code> in <code>.env.local</code> (or
+              point <code>OPENAI_BASE_URL</code> at local Ollama/llama.cpp).
             </p>
           )}
           {!error && mode === "live" && (
@@ -385,7 +423,7 @@ export function Playground() {
               Live
               {keySource ? ` · ${keySource}` : ""}
               {" · "}
-              {model ?? "Gemma 3"} · soft ·{" "}
+              {model ?? "Gemma"} · soft ·{" "}
               {rewriteMeta.label.toLowerCase()} · emoji{" "}
               {emojiMeta.label.toLowerCase()}
             </p>

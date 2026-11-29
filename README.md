@@ -9,43 +9,57 @@ Phase 1 playground: free-form text → affectionate rewrite. Prove transformatio
 ## What Phase 1 covers
 
 - Free-form text input → warmer rewrite
-- Editable system prompt in the UI (sent on every request for fast iteration)
-- Soft style (editable style prompt)
+- **Locked-in on-device target: Gemma 4 E2B** (run locally via Ollama) + **Model toggle** to compare against OpenRouter Gemma 4 26B A4B & Gemma 3 4B
+- **Deterministic word-slot emoji insertion for `ORIGINAL`** (`rewriteLevel === 0`): model picks only slot indices + emojis, code splices them while preserving 100% of original wording and punctuation ergonomics
+- Editable system prompt & Soft style prompt in the UI
 - **Rewrite strength** slider (0–5: Original + emoji → Full rewrite)
 - **Emoji spam** slider (0–5)
 - Multiple rewrite options + **Regenerate**
-- Korean + English (+ code-switch); preserve language and intent
-- Cloud **Gemma 3** via an OpenAI-compatible API
-- **Mock fallback** when no API key is set (layout / smoke tests)
+- Korean + English (+ code-switch); preserve sender perspective, language, and intent
+- **Mock fallback** when no API key (and non-localhost base URL) is set
 
-## Model (Gemma 3)
+## Model strategy (Locked in: Gemma 4 E2B on-device)
 
-PRD targets Gemma 3 for the eventual app. Phase 1 uses a **hosted Gemma 3** endpoint so prompt/preset iteration matches that family.
+Malang targets **Gemma 4 E2B** (~0.84 GB RAM text-only on mobile via LiteRT-LM) for on-device inference.
 
-| Setting | Default |
-| --- | --- |
-| Provider | [OpenRouter](https://openrouter.ai) (OpenAI-compatible) |
-| Base URL | `https://openrouter.ai/api/v1` |
-| Model id | `google/gemma-3-4b-it` (**Gemma 3 4B** IT) |
+| UI option | Model / Source | Role |
+| --- | --- | --- |
+| **Gemma 4 E2B** | `OPENAI_MODEL` + `OPENAI_BASE_URL` (`gemma4:e2b` on localhost Ollama) | Locked-in on-device target |
+| **Gemma 4 26B A4B** (Paid) | `google/gemma-4-26b-a4b-it` (OpenRouter) | Hosted Gemma 4 quality ceiling |
+| **Gemma 4 26B A4B** (Free) | `google/gemma-4-26b-a4b-it:free` (OpenRouter) | Free tier (may hit 429) |
+| **Gemma 3 4B** | `google/gemma-3-4b-it` (OpenRouter) | Legacy baseline |
 
-**Why 4B:** The PRD lists Gemma 3 **1B** and **4B** as on-device candidates. Hosted **4B** is the closest strong match for quality iteration; swap to `google/gemma-3-1b-it` (or 12B/27B) via `OPENAI_MODEL` if you want another size.
+Requests to Gemma 4 disable thinking tokens automatically (`think: false` + `reasoning_effort: "none"` on localhost Ollama; `reasoning: { enabled: false }` on OpenRouter) so latency stays fast and JSON outputs don't truncate.
 
-Any OpenAI-compatible host that serves Gemma 3 works — set `OPENAI_BASE_URL` + `OPENAI_MODEL` accordingly.
+### Running Gemma 4 E2B locally (Ollama)
+
+```bash
+ollama pull gemma4:e2b
+```
+
+Set in `.env.local` (no API key needed for `localhost` / `127.0.0.1`):
+
+```bash
+OPENAI_BASE_URL=http://localhost:11434/v1
+OPENAI_MODEL=gemma4:e2b
+```
+
+Then run `npm run dev` and keep **Gemma 4 E2B** selected in the UI.
 
 ## Run locally
 
 ```bash
 npm install
 cp .env.example .env.local
-# optional: add OPENAI_API_KEY (or OPENROUTER_API_KEY) for live Gemma 3
+# configure local Ollama (gemma4:e2b) or OPENROUTER_API_KEY
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-Without a key, the UI still works in **mock mode** (deterministic sample rewrites).
+Without a key (and on a remote base URL), the UI still works in **mock mode** (deterministic sample rewrites).
 
-### Scripts
+### Scripts & prompt eval
 
 | Command | Description |
 | --- | --- |
@@ -53,19 +67,22 @@ Without a key, the UI still works in **mock mode** (deterministic sample rewrite
 | `npm run build` | Production build |
 | `npm run start` | Serve production build |
 | `npm run lint` | ESLint |
+| `OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_MODEL=gemma4:e2b npx tsx scripts/prompt-eval.mjs` | Run prompt checks against local **Gemma 4 E2B** |
+| `npx tsx scripts/prompt-eval.mjs --model=google/gemma-4-26b-a4b-it` | Run checks against a specific OpenRouter model |
+| `npx tsx scripts/prompt-eval.mjs --compare` | Compare Gemma 3 4B vs Gemma 4 26B A4B (paid) side by side |
 
 ## Environment variables
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `OPENROUTER_API_KEY` | for live | — | Preferred — OpenRouter API key |
+| `OPENROUTER_API_KEY` | for OpenRouter | — | Preferred — OpenRouter API key |
 | `OPENAI_API_KEY` | alias | — | Also accepted (OpenAI-compatible Bearer token) |
-| `OPENAI_BASE_URL` | no | `https://openrouter.ai/api/v1` | OpenAI-compatible base URL |
-| `OPENAI_MODEL` | no | `google/gemma-3-4b-it` | Model id |
+| `OPENAI_BASE_URL` | no | `https://openrouter.ai/api/v1` | OpenAI-compatible base URL (`localhost` allows keyless calls) |
+| `OPENAI_MODEL` | no | `gemma4:e2b` (local) / `google/gemma-4-26b-a4b-it` (remote) | Model id used by **Gemma 4 E2B** / Env default |
 | `OPENROUTER_SITE_URL` | no | repo URL | Optional OpenRouter `HTTP-Referer` |
 | `OPENROUTER_APP_NAME` | no | `Malang Phase 1` | Optional OpenRouter `X-Title` |
 
-**Never commit keys.** `.env`, `.env.local`, and other `.env.*` files (except `.env.example`) are gitignored. Put secrets only in `.env.local` for local `npm run dev`, or in [Cursor Secrets](https://cursor.com/dashboard?tab=secrets) for the **published** app — Cursor Secrets are not injected into this cloud agent VM, so local/agent previews stay in mock mode without `.env.local`.
+**Never commit keys.** `.env`, `.env.local`, and other `.env.*` files (except `.env.example`) are gitignored.
 
 ## API
 
@@ -75,6 +92,7 @@ Without a key, the UI still works in **mock mode** (deterministic sample rewrite
 {
   "text": "Did you eat?",
   "style": "soft",
+  "model": "env",
   "systemPrompt": "(optional override)",
   "styleSnippet": "(optional Soft style append)",
   "emojiLevel": 2,
@@ -83,13 +101,13 @@ Without a key, the UI still works in **mock mode** (deterministic sample rewrite
 }
 ```
 
-`emojiLevel` is `0`–`5` (None → Spam). `rewriteLevel` is `0`–`5` (Original + emoji only → Full rewrite). Response includes `options`, `mode`, `model`, `emojiLevel`, and `rewriteLevel` when applicable.
+`model` accepts `"env"` or one of the allowlisted Gemma model ids in `src/lib/llm.ts`. `emojiLevel` is `0`–`5` (None → Spam). `rewriteLevel` is `0`–`5` (Original + slot-based emoji → Full rewrite).
 
 ## Stack
 
 - Next.js (App Router) + React + TypeScript + Tailwind CSS
-- Server route → OpenAI-compatible chat completions (Gemma 3)
-- Default prompts / presets in `src/lib/prompts.ts`
+- Server route → OpenAI-compatible chat completions (Gemma 4 E2B / Gemma 4 26B / Gemma 3 4B)
+- Default prompts & slot splicer in `src/lib/prompts.ts` and `src/lib/emoji-slots.ts`
 
 ## License
 
