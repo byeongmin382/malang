@@ -133,7 +133,7 @@ export const REWRITE_LEVELS: RewriteLevelMeta[] = [
     label: "Warm rewrite",
     shortLabel: "Warm",
     guidance:
-      "Rewrite strength: WARM REWRITE. Freely rephrase for softer affection while keeping the same meaning, length ballpark, and language. Emoji per the emoji intensity instruction (include mid-phrase emoji, not only trailing).",
+      "Rewrite strength: WARM REWRITE. Freely rephrase for softer affection while keeping the same meaning, length ballpark, and language. Emoji per the emoji intensity instruction (include mid-phrase emoji, not only trailing). Still never place emoji between a word and punctuation — keep \"싶어?\" / \"love!\" intact and put emoji after the mark if needed.",
   },
   {
     value: 4,
@@ -274,7 +274,7 @@ export const CONTENT_EMOJI_CUES: ContentEmojiCue[] = [
     label: "missing you",
   },
   {
-    pattern: /자[야ㄹ]|sleep|tired|졸|굿나잇|good\s*night/i,
+    pattern: /잘\s*자|잘자|자[야ㄹ]|sleep|tired|졸려|졸려워|굿나잇|good\s*night/i,
     emojis: ["😴", "🌙", "💤"],
     label: "sleep",
   },
@@ -478,6 +478,7 @@ ${text}
 
 Return ONLY a JSON object of the form {"options":["...","..."]} with exactly ${count} strings. No markdown fences, no commentary.
 Place emoji based on content meaning (next to the words they color), including mid-sentence — not only trailing at the end.
+Never insert emoji between a word and punctuation (bad: "그리워해 🥰?" / good: "그리워해? 🥰" or "보고 🥺 싶어").
 ${spamExtra}${placementHints}
 Message:
 """

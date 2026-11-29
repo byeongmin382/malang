@@ -64,10 +64,9 @@ function hasMidEmoji(s) {
   return /\p{Extended_Pictographic}/u.test(withoutTrail);
 }
 
-/** Bad: emoji between a word character and punctuation. */
+/** Bad: emoji between a word character and punctuation (e.g. "해 🥰?"). */
 function hasEmojiBeforePunct(s) {
-  return /[^\s?!…\.。？！]\s*\p{Extended_Pictographic}/u.test(s) &&
-    /\p{Extended_Pictographic}\uFE0F?\s*[?!…\.。？！]/u.test(s);
+  return /\S\s*\p{Extended_Pictographic}\uFE0F?\s*[?!…\.。？！]/u.test(s);
 }
 
 function flattenOptions(options) {
