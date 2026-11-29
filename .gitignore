@@ -55,3 +55,13 @@ service-account*.json
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# android
+/android/.gradle/
+/android/.idea/
+/android/local.properties
+/android/**/build/
+*.apk
+*.aab
+*.litertlm
+*.part
