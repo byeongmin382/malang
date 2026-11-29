@@ -163,7 +163,7 @@ async function main() {
       c.emojiLevel,
       c.rewriteLevel,
     );
-    const user = buildUserMessage(c.text, 3, c.rewriteLevel);
+    const user = buildUserMessage(c.text, 3, c.rewriteLevel, c.emojiLevel);
     process.stdout.write(`\n== ${c.name} ==\n`);
     let options;
     try {

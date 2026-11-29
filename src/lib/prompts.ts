@@ -50,7 +50,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Hint",
     preview: "♡",
     guidance:
-      "Emoji intensity: HINT. At most one soft emoji total. Prefer placing it mid-phrase after an affective word (e.g. \"love ❤️ you\" / \"사랑해 ❤️\") rather than only at the very end — end placement is OK if mid-phrase feels unnatural.",
+      "Emoji intensity: HINT. At most one soft emoji. Place it beside the most affective content word in the message (not only after the final punctuation).",
   },
   {
     value: 2,
@@ -58,7 +58,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Light",
     preview: "❤️",
     guidance:
-      "Emoji intensity: LIGHT. About 1–2 affectionate emoji (❤️ 🥰). Put at least one mid-sentence or mid-phrase (after a key word), not only trailing at the end. Example patterns: \"Did you 🥰 eat?\" / \"밥 먹었어 ❤️?\".",
+      "Emoji intensity: LIGHT. About 1–2 affectionate emoji (❤️ 🥰). Anchor each emoji to content: put it immediately after a meaningful word it reacts to (verb, feeling word, object). At least one emoji must appear before the last word.",
   },
   {
     value: 3,
@@ -66,7 +66,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Med",
     preview: "❤️🥰",
     guidance:
-      "Emoji intensity: MEDIUM. About 2–4 affectionate emoji (❤️ 🥰 💕 🥺). Mix placements: some mid-phrase AND optionally trailing — avoid dumping every emoji only at the end. Example: \"I 💕 miss you 🥺 so much\".",
+      "Emoji intensity: MEDIUM. About 2–4 affectionate emoji (❤️ 🥰 💕 🥺). Choose insertion points from the message content (after key words / between clauses). Do not park every emoji after the final punctuation — mix mid-content and optional trailing.",
   },
   {
     value: 4,
@@ -74,7 +74,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Heavy",
     preview: "❤️🥰💕",
     guidance:
-      "Emoji intensity: HEAVY. Roughly 4–7 playful emoji. Scatter them through the message (between words / after clauses), not a single end cluster. Aim for ≥ half of emoji appearing before the final word.",
+      "Emoji intensity: HEAVY. Roughly 4–7 playful emoji. Distribute them across content words throughout the sentence (≥ half before the final word). Content-anchored placement beats end-clustering.",
   },
   {
     value: 5,
@@ -82,7 +82,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Spam",
     preview: "❤️🥰💕✨🥺",
     guidance:
-      "Emoji intensity: SPAM. Lots of affectionate emoji (💕🥰❤️✨🥺🔥). Weave them throughout the sentence (mid-word boundaries and mid-phrase), not only a long trailer at the end. Still keep the text readable.",
+      "Emoji intensity: SPAM. Lots of affectionate emoji (💕🥰❤️✨🥺🔥). Weave them next to multiple content words across the sentence. A long trailer-only pile at the end is NOT enough — most emoji should sit mid-content.",
   },
 ];
 
@@ -108,7 +108,8 @@ export const REWRITE_LEVELS: RewriteLevelMeta[] = [
 - Never add or remove any non-emoji word, particle, elongation, or symbol (no ~, …, !!, ㅎㅎ, etc. unless already in the input).
 - The ONLY allowed change is inserting emoji (and spaces next to emoji if needed for readability).
 - High emoji intensity does NOT unlock rephrasing — still ORIGINAL text + emoji only.
-- Distinct options must differ only by emoji choice and/or emoji placement.`,
+- Distinct options must differ only by emoji choice and/or emoji placement.
+- When adding emoji, insert them beside content words inside the sentence (based on meaning), not only after the final punctuation.`,
   },
   {
     value: 1,
@@ -188,7 +189,7 @@ Rules:
 7. If rewrite strength is ORIGINAL, _never_ add or remove additional word to the text except for emojis. This is critical.
 8. Output ONLY the rewritten message text — no quotes, labels, explanations, or bullet prefixes.
 9. Produce distinct alternatives when asked for multiple options (vary within the rewrite-strength limits; at ORIGINAL strength, vary emoji placement/choice only).
-10. Emojis need not be placed only at the end of the sentence. Feel free to put it in the middle of the sentence.`;
+10. Place emoji based on content meaning — attach them next to the words they color (e.g. after “miss”, “love”, “먹었어”), not only as a trailer at the end of the sentence. Mid-phrase / mid-sentence placement is encouraged whenever emoji intensity is above NONE.`;
 
 export function resolveStyleSnippet(
   styleId: StyleId,
@@ -231,25 +232,73 @@ export function buildSystemPrompt(
     parts.push(
       "FINAL CHECK (ORIGINAL): Before answering, verify each option’s text with all emoji removed matches the source message exactly (ignoring spaces only immediately adjacent to inserted emoji). If not, fix it.",
     );
-  } else if (emojiLevel >= 2) {
+  }
+  if (emojiLevel >= 1) {
     parts.push(
-      "EMOJI PLACEMENT CHECK: Prefer mid-phrase emoji; do not put every emoji only at the end.",
+      "EMOJI PLACEMENT CHECK: Anchor emoji to message content (after affective / key words). Reject drafts where every emoji sits only after the final punctuation — move some mid-sentence.",
     );
   }
 
   return parts.join("\n\n");
 }
 
+/** Concrete mid-content emoji examples derived from the actual source text. */
+export function buildContentEmojiHints(text: string): string {
+  const source = text.trim();
+  if (!source) return "";
+
+  const punctMatch = source.match(/^(.*?)([?!…\.。？！]*)$/u);
+  const core = (punctMatch?.[1] ?? source).trimEnd();
+  const punct = punctMatch?.[2] ?? "";
+
+  const tokens = core.split(/(\s+)/).filter((t) => t.length > 0);
+  const wordIndexes = tokens
+    .map((t, i) => (/\s/.test(t) ? -1 : i))
+    .filter((i) => i >= 0);
+
+  if (wordIndexes.length === 0) {
+    return `Content-based placement idea: insert emoji beside the main word before any trailing punctuation.`;
+  }
+
+  const insertAfterWord = (wordPos: number, emoji: string): string => {
+    const copy = [...tokens];
+    const idx = wordIndexes[Math.min(wordPos, wordIndexes.length - 1)];
+    copy[idx] = `${copy[idx]} ${emoji}`;
+    return `${copy.join("")}${punct}`;
+  };
+
+  const examples: string[] = [];
+  // After first content word
+  examples.push(insertAfterWord(0, "❤️"));
+  // After a middle content word when available
+  if (wordIndexes.length >= 2) {
+    examples.push(insertAfterWord(Math.floor(wordIndexes.length / 2), "🥰"));
+  }
+  // After last content word but before punctuation (still not a pure trailer pile)
+  examples.push(insertAfterWord(wordIndexes.length - 1, "💕"));
+
+  const unique = [...new Set(examples)];
+  return `Content-based placement examples using THIS message (wording locked; emoji only):
+${unique.map((e) => `- ${e}`).join("\n")}
+Bad pattern to avoid: "${core}${punct} ❤️🥰💕" (all emoji only at the very end).`;
+}
+
 export function buildUserMessage(
   text: string,
   count: number,
   rewriteLevel: RewriteLevel,
+  emojiLevel: EmojiLevel = DEFAULT_EMOJI_LEVEL,
 ): string {
+  const placementHints =
+    emojiLevel >= 1 ? `\n${buildContentEmojiHints(text)}\n` : "";
+
   if (rewriteLevel === 0) {
     return `Task: Keep the message below CHARACTER-IDENTICAL except for emoji inserts.
 
 Return ONLY a JSON object {"options":["..."]} with exactly ${count} strings.
-Each option must use the exact same wording as the source; vary only emoji choice and placement (include mid-phrase placements when emoji intensity asks for more than none).
+Each option must use the exact same wording as the source; vary only emoji choice and placement.
+Place emoji based on content — attach them next to the words they emphasize inside the sentence. When emoji intensity is above NONE, at least one option must have an emoji before the final word (not only after trailing punctuation).
+${placementHints}
 No markdown fences, no commentary.
 
 Source message:
@@ -261,8 +310,8 @@ ${text}
   return `Rewrite the message below into ${count} distinct affectionate alternatives.
 
 Return ONLY a JSON object of the form {"options":["...","..."]} with exactly ${count} strings. No markdown fences, no commentary.
-When using emoji, prefer some mid-phrase placement — not only trailing at the end.
-
+Place emoji based on content meaning (next to the words they color), including mid-sentence — not only trailing at the end.
+${placementHints}
 Message:
 """
 ${text}

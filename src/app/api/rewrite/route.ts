@@ -114,7 +114,12 @@ export async function POST(request: Request) {
     rewriteLevel,
   );
 
-  const userMessage = buildUserMessage(text, count, rewriteLevel);
+  const userMessage = buildUserMessage(
+    text,
+    count,
+    rewriteLevel,
+    emojiLevel,
+  );
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${apiKey}`,
