@@ -1,3 +1,9 @@
+import {
+  formatSlotsForPrompt,
+  slotBudgetGuidance,
+  tokenizeForEmojiSlots,
+} from "./emoji-slots";
+
 export type StyleId = "soft";
 
 export type StylePreset = {
@@ -49,7 +55,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Hint",
     preview: "♡",
     guidance:
-      "Emoji intensity: HINT. At most 1 contextual emoji across the message.",
+      "Emoji intensity: HINT. Exactly 1 contextual emoji across the message.",
   },
   {
     value: 2,
@@ -57,7 +63,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Light",
     preview: "❤️",
     guidance:
-      "Emoji intensity: LIGHT. About 1–2 contextual emojis placed naturally (mid-sentence or after punctuation, not only end-clustered).",
+      "Emoji intensity: LIGHT. 1–2 contextual emojis placed naturally (mid-sentence or at the end).",
   },
   {
     value: 3,
@@ -65,7 +71,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Med",
     preview: "❤️🥰",
     guidance:
-      "Emoji intensity: MEDIUM. About 2–4 contextual emojis matching the actual topic and emotion, mixed between mid-sentence and clause breaks.",
+      "Emoji intensity: MEDIUM. 2–4 contextual emojis matching the actual topic and emotion — place at least one mid-sentence, NOT all at the end.",
   },
   {
     value: 4,
@@ -73,7 +79,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Heavy",
     preview: "❤️🥰💕",
     guidance:
-      "Emoji intensity: HEAVY. About 4–6 playful, context-matching emojis woven naturally across clauses — not dumped only at the very end.",
+      "Emoji intensity: HEAVY. 4–6 playful, context-matching emojis woven across mid-sentence phrases AND the end — never clump all emojis only at the end.",
   },
   {
     value: 5,
@@ -81,7 +87,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Spam",
     preview: "❤️🥰💕✨🥺",
     guidance:
-      "Emoji intensity: SPAM. Generous, expressive emojis (6+) scattered across phrases based on meaning and feeling — avoid dumping all of them in a single tail after the last word.",
+      "Emoji intensity: SPAM. At least 6–8 expressive, context-matching emojis scattered across multiple mid-sentence phrases AND at the end — NEVER dump all of them only at the end.",
   },
 ];
 
@@ -103,7 +109,7 @@ export const REWRITE_LEVELS: RewriteLevelMeta[] = [
     label: "Original",
     shortLabel: "Orig",
     guidance:
-      "Rewrite strength: ORIGINAL (strict). Keep every original word, particle, spelling, and punctuation mark IDENTICAL. Never add, drop, or rephrase any non-emoji text. Only insert emojis.",
+      "Rewrite strength: ORIGINAL (strict, slot-based). Original wording is locked in code — pick only contextual emojis and word slot indices.",
   },
   {
     value: 1,
@@ -183,23 +189,30 @@ Rules:
    - If the sentence ENDS at punctuation ("?", "!", ".", ";;"), put the emoji AFTER the punctuation ("먹었어? 🥰", "밤티다 ;; 📉").
 8. Produce genuinely distinct options.`;
 
-const ORIGINAL_EXAMPLES = `Examples (ORIGINAL — exact wording & language preserved, contextual emojis only):
-- Input: "밥 먹었어?" (emoji: medium)
-  Good: "밥 🍚 먹었어? 🥺"
-- Input: "야근해서 너무 피곤해;;" (emoji: medium)
-  Good: "야근해서 💻 너무 피곤해;; 🫠💤"
-- Input: "어려운 점이, 비싼 모델 안 쓰고 만들고 있는데 좀 아쉽다;;" (emoji: medium)
-  Good: "어려운 점이 😵‍💫, 비싼 💸 모델 안 쓰고 만들고 있는데 🤖 좀 아쉽다;; 😭"
-- Input: "Did you get home safe?" (emoji: light)
-  Good: "Did you get 🏠 home safe? 🥰"`;
+const ORIGINAL_SLOT_SYSTEM_ADDENDUM = `ORIGINAL MODE (Word-Slot Emoji Picker):
+The caller already holds the exact original words as numbered slots [0], [1], [2], ... and splices your emojis into the text deterministically (putting emojis before continuing commas and after ending punctuation automatically).
+Do NOT output any words or rewritten text — output ONLY JSON slot picks:
+{"options": [[{"i": <slot_index>, "e": "<emoji(s)>"}], ...]}
+
+Slot picking rules:
+- Each "i" is an integer slot index from the numbered list.
+- Each "e" contains ONLY emoji characters (1–3 emojis, no letters or punctuation).
+- Pick emojis that fit the exact meaning and emotion of that specific word/clause.
+- Make each option genuinely distinct in emoji choice and placement.
+
+Examples:
+- Slots: [0] 밥 | [1] 먹었어? (Spam)
+  {"options":[[{"i":0,"e":"🍚😋"},{"i":1,"e":"🥺💕✨🥰"}],[{"i":0,"e":"🍽️🥢"},{"i":1,"e":"❤️😊✨💛"}],[{"i":0,"e":"🍲🤤"},{"i":1,"e":"🥰💖🥺✨"}]]}
+- Slots: [0] 어려운 | [1] 점이, | [2] 비싼 | [3] 모델 | [4] 안 | [5] 쓰고, | [6] 아웃풋이 | [7] 밤티다 ;; (Medium)
+  {"options":[[{"i":1,"e":"😵‍💫"},{"i":2,"e":"💸"},{"i":7,"e":"😭"}],[{"i":1,"e":"😥"},{"i":5,"e":"💰"},{"i":7,"e":"🫠📉"}],[{"i":0,"e":"🤯"},{"i":3,"e":"🤖"},{"i":7,"e":"🥺💦"}]]}`;
 
 const REWRITE_EXAMPLES = `Examples (Rewrite — sender's own voice softened naturally, same language, emoji before continuing "," and after ending "?/!/;;"):
 - Input: "Did you eat?" (Warm, emoji: light)
   Good: "Did you get something yummy 🍽️ to eat yet? 🥰"
 - Input: "밥 먹었어?" (Warm, emoji: light)
   Good: "밥 🍚 챙겨 먹었어? 🥰"
-- Input: "비싼 모델 안 쓰고 작은 걸로 만드는데 아웃풋이 별로다 ;;" (Full rewrite, emoji: heavy)
-  Good: "비싼 💸 모델 안 쓰고 작은 걸로 만들고 있는데 🤖, 아웃풋이 아직 좀 아쉽네 😭💦"
+- Input: "비싼 모델 안 쓰고 작은 걸로 만드는데 아웃풋이 별로다 ;;" (Full rewrite, emoji: spam — 6+ emojis spread across clauses, NOT end-only)
+  Good: "비싼 💸 모델 안 쓰고 작은 걸로 🤖 열심히 만들고 있는데 💻, 아웃풋이 아직 좀 아쉽네 😭💦🥺✨"
 - Input: "I'm tired from work today" (Warm, emoji: medium)
   Good: "Work 💻 really wiped me out today 🫠, I just wanna curl up and rest 🥰"`;
 
@@ -231,14 +244,23 @@ export function buildSystemPrompt(
   const snippet = resolveStyleSnippet(styleId, styleSnippet, rewriteLevel);
   const emoji = getEmojiLevelMeta(emojiLevel);
   const rewrite = getRewriteLevelMeta(rewriteLevel);
-  const examples = rewriteLevel === 0 ? ORIGINAL_EXAMPLES : REWRITE_EXAMPLES;
+
+  if (rewriteLevel === 0) {
+    return [
+      basePrompt.trim(),
+      `Style — ${preset.label}:\n${snippet}`,
+      rewrite.guidance,
+      emoji.guidance,
+      ORIGINAL_SLOT_SYSTEM_ADDENDUM,
+    ].join("\n\n");
+  }
 
   return [
     basePrompt.trim(),
     `Style — ${preset.label}:\n${snippet}`,
     rewrite.guidance,
     emoji.guidance,
-    examples,
+    REWRITE_EXAMPLES,
   ].join("\n\n");
 }
 
@@ -246,15 +268,17 @@ export function buildUserMessage(
   text: string,
   count: number,
   rewriteLevel: RewriteLevel,
+  emojiLevel: EmojiLevel = DEFAULT_EMOJI_LEVEL,
 ): string {
   if (rewriteLevel === 0) {
-    return `Insert emojis into the sender's message below WITHOUT changing any words, spelling, language, or punctuation.
-Return ONLY valid JSON: {"options":["...", "..."]} with exactly ${count} distinct strings. No markdown fences or commentary.
+    const { slots } = tokenizeForEmojiSlots(text);
+    const formatted = formatSlotsForPrompt(slots);
+    const budget = slotBudgetGuidance(emojiLevel, slots.length);
+    return `Pick emoji slots for this message. ${budget}
+Return ONLY valid JSON: {"options": [[{"i": 0, "e": "..."}], ...]} with exactly ${count} distinct options. No words, no markdown fences, no commentary.
 
-Message:
-"""
-${text}
-"""`;
+Slots:
+${formatted}`;
   }
 
   return `Rewrite the sender's draft below into ${count} distinct softer alternatives (keep the sender's first-person perspective and the EXACT same language — do not reply to it or translate it).

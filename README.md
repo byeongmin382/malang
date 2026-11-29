@@ -9,29 +9,29 @@ Phase 1 playground: free-form text → affectionate rewrite. Prove transformatio
 ## What Phase 1 covers
 
 - Free-form text input → warmer rewrite
-- **Model toggle** in the UI (`Gemma 3 4B`, `Gemma 4 26B A4B` free/paid, or `Env / Local` for local **Gemma 4 E2B**)
-- Editable system prompt in the UI (sent on every request for fast iteration)
-- Soft style (editable style prompt)
+- **Locked-in on-device target: Gemma 4 E2B** (run locally via Ollama) + **Model toggle** to compare against OpenRouter Gemma 4 26B A4B & Gemma 3 4B
+- **Deterministic word-slot emoji insertion for `ORIGINAL`** (`rewriteLevel === 0`): model picks only slot indices + emojis, code splices them while preserving 100% of original wording and punctuation ergonomics
+- Editable system prompt & Soft style prompt in the UI
 - **Rewrite strength** slider (0–5: Original + emoji → Full rewrite)
 - **Emoji spam** slider (0–5)
 - Multiple rewrite options + **Regenerate**
-- Korean + English (+ code-switch); preserve language and intent
+- Korean + English (+ code-switch); preserve sender perspective, language, and intent
 - **Mock fallback** when no API key (and non-localhost base URL) is set
 
-## Model strategy (On-device first: Gemma 4 E2B)
+## Model strategy (Locked in: Gemma 4 E2B on-device)
 
-Malang's target on-device mobile model is **Gemma 4 E2B** (~0.84 GB RAM text-only on mobile via LiteRT-LM). Because OpenRouter does not host Gemma 4 E2B / E4B yet, the playground provides a **Model** toggle covering both cloud proxies and local E2B:
+Malang targets **Gemma 4 E2B** (~0.84 GB RAM text-only on mobile via LiteRT-LM) for on-device inference.
 
 | UI option | Model / Source | Role |
 | --- | --- | --- |
-| **Gemma 3 4B** | `google/gemma-3-4b-it` (OpenRouter) | Hosted on-device-size proxy |
-| **Gemma 4 26B A4B** (Free) | `google/gemma-4-26b-a4b-it:free` (OpenRouter) | Gemma 4 prompt quality ceiling (free tier, may hit 429) |
-| **Gemma 4 26B A4B** (Paid) | `google/gemma-4-26b-a4b-it` (OpenRouter) | Gemma 4 ceiling without `:free` rate limits |
-| **Env / Local** | `OPENAI_MODEL` + `OPENAI_BASE_URL` | Local **Gemma 4 E2B** (e.g. Ollama / llama.cpp) or custom env default |
+| **Gemma 4 E2B** | `OPENAI_MODEL` + `OPENAI_BASE_URL` (`gemma4:e2b` on localhost Ollama) | Locked-in on-device target |
+| **Gemma 4 26B A4B** (Paid) | `google/gemma-4-26b-a4b-it` (OpenRouter) | Hosted Gemma 4 quality ceiling |
+| **Gemma 4 26B A4B** (Free) | `google/gemma-4-26b-a4b-it:free` (OpenRouter) | Free tier (may hit 429) |
+| **Gemma 3 4B** | `google/gemma-3-4b-it` (OpenRouter) | Legacy baseline |
 
-Requests to Gemma 4 automatically send `reasoning: { enabled: false }` so thinking tokens do not slow down or starve the JSON output.
+Requests to Gemma 4 disable thinking tokens automatically (`think: false` + `reasoning_effort: "none"` on localhost Ollama; `reasoning: { enabled: false }` on OpenRouter) so latency stays fast and JSON outputs don't truncate.
 
-### Running actual Gemma 4 E2B locally (Ollama)
+### Running Gemma 4 E2B locally (Ollama)
 
 ```bash
 ollama pull gemma4:e2b
@@ -44,14 +44,14 @@ OPENAI_BASE_URL=http://localhost:11434/v1
 OPENAI_MODEL=gemma4:e2b
 ```
 
-Then choose **Env / Local** in the playground UI (or run the eval script below).
+Then run `npm run dev` and keep **Gemma 4 E2B** selected in the UI.
 
 ## Run locally
 
 ```bash
 npm install
 cp .env.example .env.local
-# add OPENROUTER_API_KEY (or point OPENAI_BASE_URL at local Ollama)
+# configure local Ollama (gemma4:e2b) or OPENROUTER_API_KEY
 npm run dev
 ```
 
@@ -67,8 +67,8 @@ Without a key (and on a remote base URL), the UI still works in **mock mode** (d
 | `npm run build` | Production build |
 | `npm run start` | Serve production build |
 | `npm run lint` | ESLint |
-| `npx tsx scripts/prompt-eval.mjs` | Run prompt checks against `OPENAI_MODEL` |
-| `npx tsx scripts/prompt-eval.mjs --model=google/gemma-4-26b-a4b-it` | Run checks against a specific model |
+| `OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_MODEL=gemma4:e2b npx tsx scripts/prompt-eval.mjs` | Run prompt checks against local **Gemma 4 E2B** |
+| `npx tsx scripts/prompt-eval.mjs --model=google/gemma-4-26b-a4b-it` | Run checks against a specific OpenRouter model |
 | `npx tsx scripts/prompt-eval.mjs --compare` | Compare Gemma 3 4B vs Gemma 4 26B A4B (paid) side by side |
 
 ## Environment variables
@@ -78,7 +78,7 @@ Without a key (and on a remote base URL), the UI still works in **mock mode** (d
 | `OPENROUTER_API_KEY` | for OpenRouter | — | Preferred — OpenRouter API key |
 | `OPENAI_API_KEY` | alias | — | Also accepted (OpenAI-compatible Bearer token) |
 | `OPENAI_BASE_URL` | no | `https://openrouter.ai/api/v1` | OpenAI-compatible base URL (`localhost` allows keyless calls) |
-| `OPENAI_MODEL` | no | `google/gemma-3-4b-it` | Model id used by **Env / Local** |
+| `OPENAI_MODEL` | no | `gemma4:e2b` (local) / `google/gemma-4-26b-a4b-it` (remote) | Model id used by **Gemma 4 E2B** / Env default |
 | `OPENROUTER_SITE_URL` | no | repo URL | Optional OpenRouter `HTTP-Referer` |
 | `OPENROUTER_APP_NAME` | no | `Malang Phase 1` | Optional OpenRouter `X-Title` |
 
@@ -92,7 +92,7 @@ Without a key (and on a remote base URL), the UI still works in **mock mode** (d
 {
   "text": "Did you eat?",
   "style": "soft",
-  "model": "google/gemma-3-4b-it",
+  "model": "env",
   "systemPrompt": "(optional override)",
   "styleSnippet": "(optional Soft style append)",
   "emojiLevel": 2,
@@ -101,13 +101,13 @@ Without a key (and on a remote base URL), the UI still works in **mock mode** (d
 }
 ```
 
-`model` accepts `"env"` or one of the allowlisted Gemma model ids in `src/lib/llm.ts`. `emojiLevel` is `0`–`5` (None → Spam). `rewriteLevel` is `0`–`5` (Original + emoji only → Full rewrite).
+`model` accepts `"env"` or one of the allowlisted Gemma model ids in `src/lib/llm.ts`. `emojiLevel` is `0`–`5` (None → Spam). `rewriteLevel` is `0`–`5` (Original + slot-based emoji → Full rewrite).
 
 ## Stack
 
 - Next.js (App Router) + React + TypeScript + Tailwind CSS
-- Server route → OpenAI-compatible chat completions (Gemma 3 / Gemma 4)
-- Default prompts / presets in `src/lib/prompts.ts`
+- Server route → OpenAI-compatible chat completions (Gemma 4 E2B / Gemma 4 26B / Gemma 3 4B)
+- Default prompts & slot splicer in `src/lib/prompts.ts` and `src/lib/emoji-slots.ts`
 
 ## License
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { resolveLlmConfig, supportsReasoningDisable } from "@/lib/llm";
+import { parseSlotOptions } from "@/lib/emoji-slots";
+import { applyThinkingDisable, resolveLlmConfig } from "@/lib/llm";
 import { mockRewrite } from "@/lib/mock";
 import {
   buildSystemPrompt,
@@ -89,9 +90,21 @@ export async function POST(request: Request) {
       ? Math.floor(body.seed)
       : Date.now();
 
-  const { apiKey, baseUrl, model, keySource, canCallLive } = resolveLlmConfig(
-    body.model,
-  );
+  const { apiKey, baseUrl, model, isLocal, keySource, canCallLive } =
+    resolveLlmConfig(body.model);
+
+  // ORIGINAL + Emoji None requires zero LLM tokens and has one deterministic output.
+  if (rewriteLevel === 0 && emojiLevel === 0) {
+    return NextResponse.json({
+      options: [text],
+      mode: canCallLive ? ("live" as const) : ("mock" as const),
+      model: canCallLive ? model : null,
+      keySource,
+      emojiLevel,
+      rewriteLevel,
+    });
+  }
+
   if (!canCallLive) {
     return NextResponse.json({
       options: mockRewrite(
@@ -118,7 +131,7 @@ export async function POST(request: Request) {
     rewriteLevel,
   );
 
-  const userMessage = buildUserMessage(text, count, rewriteLevel);
+  const userMessage = buildUserMessage(text, count, rewriteLevel, emojiLevel);
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -143,18 +156,15 @@ export async function POST(request: Request) {
 
   const payload: Record<string, unknown> = {
     model,
-    temperature: rewriteLevel === 0 ? 0.5 : 0.75,
-    max_tokens: 768,
+    temperature: rewriteLevel === 0 ? 0.6 : 0.75,
+    max_tokens: 1024,
     messages: [
       { role: "system", content: fullSystem },
       { role: "user", content: userMessage },
     ],
   };
 
-  // Disable thinking tokens on Gemma 4 so latency stays fast and content isn't starved.
-  if (supportsReasoningDisable(model)) {
-    payload.reasoning = { enabled: false };
-  }
+  applyThinkingDisable(payload, model, isLocal);
 
   try {
     const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -193,7 +203,11 @@ export async function POST(request: Request) {
     };
     const rawContent = data.choices?.[0]?.message?.content;
     const content = normalizeContent(rawContent);
-    const options = parseOptions(content, count);
+
+    const options =
+      rewriteLevel === 0
+        ? parseSlotOptions(content, text, count)
+        : parseOptions(content, count);
 
     if (options.length === 0) {
       return NextResponse.json({

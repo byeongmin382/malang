@@ -204,10 +204,11 @@ export function Playground() {
             })}
           </div>
           <p className="model-note">
-            Target phone model: <strong>Gemma 4 E2B</strong> (run locally via
-            Ollama/llama.cpp with <code>OPENAI_BASE_URL</code> +{" "}
-            <code>OPENAI_MODEL</code> under <em>Env / Local</em>; OpenRouter
-            hosts Gemma 3 4B &amp; Gemma 4 26B A4B).
+            Locked-in on-device target: <strong>Gemma 4 E2B</strong> (run
+            locally via Ollama with{" "}
+            <code>OPENAI_BASE_URL=http://localhost:11434/v1</code> and{" "}
+            <code>OPENAI_MODEL=gemma4:e2b</code>). OpenRouter options let you
+            compare against Gemma 4 26B A4B or Gemma 3 4B.
           </p>
         </div>
 

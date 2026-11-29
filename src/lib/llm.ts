@@ -1,16 +1,18 @@
-/** Default hosted Gemma for Phase 1. */
+/** Default LLM endpoints. On-device target: Gemma 4 E2B (local Ollama / LiteRT-LM). */
 export const DEFAULT_LLM = {
-  /** OpenRouter OpenAI-compatible base URL */
+  /** OpenRouter OpenAI-compatible base URL (used when OPENAI_BASE_URL is unset) */
   baseUrl: "https://openrouter.ai/api/v1",
-  /** Gemma 3 4B (closest phone-sized Gemma hosted on OpenRouter) */
-  model: "google/gemma-3-4b-it",
+  /** Hosted OpenRouter default (Gemma 4 26B A4B paid) */
+  model: "google/gemma-4-26b-a4b-it",
+  /** Default local model when OPENAI_BASE_URL points to localhost (Ollama) */
+  localModel: "gemma4:e2b",
 } as const;
 
 export type ModelOptionId =
   | "env"
-  | "google/gemma-3-4b-it"
+  | "google/gemma-4-26b-a4b-it"
   | "google/gemma-4-26b-a4b-it:free"
-  | "google/gemma-4-26b-a4b-it";
+  | "google/gemma-3-4b-it";
 
 export type ModelOption = {
   id: ModelOptionId;
@@ -20,30 +22,29 @@ export type ModelOption = {
 
 /**
  * Models selectable from the playground UI.
- * Note: Gemma 4 E2B (target on-device model) is not hosted on OpenRouter yet —
- * run it locally via Ollama / llama.cpp with OPENAI_BASE_URL + OPENAI_MODEL
- * and pick "Env / Local" here.
+ * Gemma 4 E2B is the locked-in on-device target — run it locally via Ollama
+ * (OPENAI_BASE_URL=http://localhost:11434/v1, OPENAI_MODEL=gemma4:e2b) under "Gemma 4 E2B".
  */
 export const MODEL_OPTIONS: ModelOption[] = [
   {
-    id: "google/gemma-3-4b-it",
-    label: "Gemma 3 4B",
-    tag: "On-device size",
-  },
-  {
-    id: "google/gemma-4-26b-a4b-it:free",
-    label: "Gemma 4 26B A4B",
-    tag: "Free · ceiling",
+    id: "env",
+    label: "Gemma 4 E2B",
+    tag: "Local · Env default",
   },
   {
     id: "google/gemma-4-26b-a4b-it",
     label: "Gemma 4 26B A4B",
-    tag: "Paid · no 429",
+    tag: "OpenRouter · paid",
   },
   {
-    id: "env",
-    label: "Env / Local",
-    tag: "OPENAI_MODEL",
+    id: "google/gemma-4-26b-a4b-it:free",
+    label: "Gemma 4 26B A4B",
+    tag: "OpenRouter · free",
+  },
+  {
+    id: "google/gemma-3-4b-it",
+    label: "Gemma 3 4B",
+    tag: "Legacy baseline",
   },
 ];
 
@@ -59,7 +60,7 @@ function readEnv(name: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function isLocalBaseUrl(url: string): boolean {
+export function isLocalBaseUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     return (
@@ -87,6 +88,25 @@ export function supportsReasoningDisable(model: string): boolean {
   return /gemma-?4/i.test(model);
 }
 
+/**
+ * Disable thinking tokens on Gemma 4 so latency stays fast and output isn't truncated.
+ * - Local Ollama / llama.cpp: `think: false` + `reasoning_effort: "none"`
+ * - OpenRouter: `reasoning: { enabled: false }`
+ */
+export function applyThinkingDisable(
+  payload: Record<string, unknown>,
+  model: string,
+  isLocal: boolean,
+): void {
+  if (!supportsReasoningDisable(model)) return;
+  if (isLocal) {
+    payload.think = false;
+    payload.reasoning_effort = "none";
+  } else {
+    payload.reasoning = { enabled: false };
+  }
+}
+
 export function resolveLlmConfig(requestedModel?: unknown) {
   const openRouterKey = readEnv("OPENROUTER_API_KEY");
   const openAiKey = readEnv("OPENAI_API_KEY");
@@ -105,13 +125,15 @@ export function resolveLlmConfig(requestedModel?: unknown) {
         ? "local"
         : null;
 
-  const envModel = readEnv("OPENAI_MODEL") || DEFAULT_LLM.model;
+  const fallbackModel = isLocal ? DEFAULT_LLM.localModel : DEFAULT_LLM.model;
+  const envModel = readEnv("OPENAI_MODEL") || fallbackModel;
   const model = resolveRequestedModel(requestedModel, envModel);
 
   return {
     apiKey,
     baseUrl,
     model,
+    isLocal,
     keySource,
     canCallLive: Boolean(apiKey) || isLocal,
   };
