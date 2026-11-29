@@ -238,36 +238,48 @@ textarea {
   color: var(--ink-soft);
 }
 
-.emoji-slider {
+.control-slider {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  padding: 0.35rem 0 0.15rem;
+  padding: 0.55rem 0 0.25rem;
+  border-top: 1px solid var(--line);
 }
 
-.emoji-slider-header {
+.control-slider-header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
 }
 
-.emoji-slider-value {
+.control-slider-value {
   font-size: 0.92rem;
   font-weight: 600;
   color: var(--accent-deep);
 }
 
-.emoji-slider-preview {
+.control-slider-preview {
   font-weight: 400;
   letter-spacing: 0.02em;
 }
 
-.emoji-slider-preview.is-empty {
+.control-slider-preview.is-empty {
   opacity: 0.45;
 }
 
-.emoji-range {
+.control-slider-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+}
+
+.control-range {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -282,7 +294,7 @@ textarea {
   cursor: pointer;
 }
 
-.emoji-range::-webkit-slider-thumb {
+.control-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 1.15rem;
@@ -294,7 +306,7 @@ textarea {
   cursor: grab;
 }
 
-.emoji-range::-moz-range-thumb {
+.control-range::-moz-range-thumb {
   width: 1.15rem;
   height: 1.15rem;
   border-radius: 50%;
@@ -304,13 +316,13 @@ textarea {
   cursor: grab;
 }
 
-.emoji-ticks {
+.control-ticks {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.2rem;
 }
 
-.emoji-tick {
+.control-tick {
   appearance: none;
   border: none;
   background: transparent;
@@ -323,12 +335,12 @@ textarea {
   opacity: 0.75;
 }
 
-.emoji-tick.is-active {
+.control-tick.is-active {
   color: var(--accent-deep);
   opacity: 1;
 }
 
-.emoji-guidance-hint {
+.control-guidance-hint {
   margin: 0.15rem 0 0;
   font-size: 0.8rem;
   line-height: 1.4;
@@ -642,7 +654,7 @@ textarea {
     gap: 1.35rem;
   }
 
-  .emoji-ticks {
+  .control-ticks {
     font-size: 0.68rem;
   }
 

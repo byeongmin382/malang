@@ -1,6 +1,8 @@
 import {
   clampEmojiLevel,
+  clampRewriteLevel,
   type EmojiLevel,
+  type RewriteLevel,
   type StyleId,
 } from "./prompts";
 
@@ -58,10 +60,54 @@ function softVariants(text: string): string[] {
   return [trimmed, trimmed, `${trimmed}…`];
 }
 
+function lightTouch(text: string): string[] {
+  const trimmed = text.trim();
+  if (/[가-힣]/.test(trimmed)) {
+    return [trimmed, `${trimmed}~`, `${trimmed}요`];
+  }
+  return [trimmed, `${trimmed}~`, trimmed];
+}
+
 function rotate<T>(items: T[], seed: number): T[] {
   if (items.length === 0) return items;
   const offset = Math.abs(seed) % items.length;
   return [...items.slice(offset), ...items.slice(0, offset)];
+}
+
+function basesForRewrite(
+  text: string,
+  rewriteLevel: RewriteLevel,
+): string[] {
+  const trimmed = text.trim();
+
+  if (rewriteLevel <= 0) {
+    return [trimmed, trimmed, trimmed];
+  }
+
+  if (rewriteLevel === 1) {
+    return lightTouch(trimmed);
+  }
+
+  if (rewriteLevel === 2) {
+    const light = lightTouch(trimmed);
+    let soft = softVariants(trimmed);
+    for (const pattern of PATTERNS) {
+      if (pattern.test(trimmed)) {
+        soft = pattern.soft;
+        break;
+      }
+    }
+    return [trimmed, light[1] ?? trimmed, soft[0] ?? trimmed];
+  }
+
+  let soft = softVariants(trimmed);
+  for (const pattern of PATTERNS) {
+    if (pattern.test(trimmed)) {
+      soft = pattern.soft;
+      break;
+    }
+  }
+  return soft;
 }
 
 /** Mock rewrites for UI smoke tests without an API key. */
@@ -71,22 +117,16 @@ export function mockRewrite(
   count = 3,
   seed = 0,
   emojiLevel: EmojiLevel | number = 2,
+  rewriteLevel: RewriteLevel | number = 3,
 ): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
-  const level = clampEmojiLevel(emojiLevel);
+  const emoji = clampEmojiLevel(emojiLevel);
+  const rewrite = clampRewriteLevel(rewriteLevel);
 
-  let bases: string[] = softVariants(trimmed);
-  for (const pattern of PATTERNS) {
-    if (pattern.test(trimmed)) {
-      bases = pattern.soft;
-      break;
-    }
-  }
+  const bases = basesForRewrite(trimmed, rewrite);
 
-  const decorated = rotate(bases, seed)
+  return rotate(bases, seed)
     .slice(0, count)
-    .map((line, i) => `${line}${emojiTail(level, seed + i)}`);
-
-  return decorated;
+    .map((line, i) => `${line}${emojiTail(emoji, seed + i)}`);
 }
