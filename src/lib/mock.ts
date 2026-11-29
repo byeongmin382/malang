@@ -66,7 +66,7 @@ function sprinkleEmoji(
     return `${text} ${EMOJI_BANK[variant % EMOJI_BANK.length]}`;
   }
 
-  let resultTokens = [...tokens];
+  const resultTokens = [...tokens];
   const midSlots = Math.max(1, Math.ceil(count / 2));
   const endSlots = count - midSlots;
 

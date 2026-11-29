@@ -213,6 +213,79 @@ textarea {
   transition: opacity 0.35s ease;
 }
 
+.model-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.45rem 0 0.25rem;
+}
+
+.model-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.model-btn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.model-btn:hover {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.model-btn.is-active {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: rgba(255, 245, 248, 0.9);
+  box-shadow: 0 0 0 3px rgba(226, 85, 122, 0.14);
+}
+
+.model-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.model-btn.is-active .model-label {
+  color: var(--accent-deep);
+}
+
+.model-tag {
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+  line-height: 1.2;
+}
+
+.model-note {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.model-note code {
+  font-size: 0.88em;
+  padding: 0.04rem 0.28rem;
+  border-radius: 0.3rem;
+  background: rgba(255, 255, 255, 0.55);
+}
+
 .soft-badge {
   display: flex;
   flex-wrap: wrap;
@@ -656,6 +729,10 @@ textarea {
 
   .control-ticks {
     font-size: 0.68rem;
+  }
+
+  .model-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .option {

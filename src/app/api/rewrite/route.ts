@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveLlmConfig } from "@/lib/llm";
+import { resolveLlmConfig, supportsReasoningDisable } from "@/lib/llm";
 import { mockRewrite } from "@/lib/mock";
 import {
   buildSystemPrompt,
@@ -21,6 +21,8 @@ type RewriteBody = {
   emojiLevel?: number;
   /** 0–5 rewrite strength (Original → Full rewrite) */
   rewriteLevel?: number;
+  /** Optional allowlisted model id (or "env" for OPENAI_MODEL default) */
+  model?: string;
   count?: number;
   /** Client seed so mock Regenerate can vary without an API key */
   seed?: number;
@@ -87,8 +89,10 @@ export async function POST(request: Request) {
       ? Math.floor(body.seed)
       : Date.now();
 
-  const { apiKey, baseUrl, model, keySource } = resolveLlmConfig();
-  if (!apiKey) {
+  const { apiKey, baseUrl, model, keySource, canCallLive } = resolveLlmConfig(
+    body.model,
+  );
+  if (!canCallLive) {
     return NextResponse.json({
       options: mockRewrite(
         text,
@@ -114,17 +118,14 @@ export async function POST(request: Request) {
     rewriteLevel,
   );
 
-  const userMessage = buildUserMessage(
-    text,
-    count,
-    rewriteLevel,
-    emojiLevel,
-  );
+  const userMessage = buildUserMessage(text, count, rewriteLevel);
 
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
   };
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  }
 
   // OpenRouter leaderboard headers (harmless on other OpenAI-compatible hosts)
   if (baseUrl.includes("openrouter.ai") || keySource === "openrouter") {
@@ -140,21 +141,26 @@ export async function POST(request: Request) {
     headers["X-Title"] = title;
   }
 
+  const payload: Record<string, unknown> = {
+    model,
+    temperature: rewriteLevel === 0 ? 0.5 : 0.9,
+    max_tokens: 768,
+    messages: [
+      { role: "system", content: fullSystem },
+      { role: "user", content: userMessage },
+    ],
+  };
+
+  // Disable thinking tokens on Gemma 4 so latency stays fast and content isn't starved.
+  if (supportsReasoningDisable(model)) {
+    payload.reasoning = { enabled: false };
+  }
+
   try {
-    // Gemma 3 via OpenRouter may not honor response_format; ask in-prompt and parse robustly.
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        model,
-        // Lower temperature for ORIGINAL so wording/punctuation lock is obeyed.
-        temperature: rewriteLevel === 0 ? 0.4 : 0.9,
-        max_tokens: 512,
-        messages: [
-          { role: "system", content: fullSystem },
-          { role: "user", content: userMessage },
-        ],
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {
@@ -174,7 +180,7 @@ export async function POST(request: Request) {
         keySource,
         emojiLevel,
         rewriteLevel,
-        warning: `LLM request failed (${response.status}); using mock fallback.`,
+        warning: `LLM request failed (${response.status}) on ${model}; using mock fallback.`,
       });
     }
 
