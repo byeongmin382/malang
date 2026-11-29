@@ -5,10 +5,8 @@
  * Never prints the API key.
  */
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 
-// Load .env.local if present (without logging values)
 try {
   const envText = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
   for (const line of envText.split("\n")) {
@@ -36,40 +34,40 @@ const baseUrl = (
 ).replace(/\/$/, "");
 const model = process.env.OPENAI_MODEL?.trim() || "google/gemma-3-4b-it";
 
-// Dynamic import of compiled prompts is awkward in plain node; duplicate thin eval cases
-// by calling the Next API if running, else call OpenRouter with inlined builders via tsx.
 const require = createRequire(import.meta.url);
 
 async function loadPrompts() {
-  // Prefer tsx-compiled path via dynamic import of source through next's ts if available
   try {
-    const mod = await import("../src/lib/prompts.ts");
-    return mod;
+    return await import("../src/lib/prompts.ts");
   } catch {
-    // fall through — run via npx tsx
+    return null;
   }
-  return null;
 }
 
 function stripEmoji(s) {
   return s
     .replace(/\p{Extended_Pictographic}/gu, "")
     .replace(/\uFE0F/g, "")
-    // Ignore spaces introduced next to punctuation when emoji was inserted nearby.
     .replace(/\s+([?!…\.。？！])/gu, "$1")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+/** True if some emoji appears before the final punctuation / end (mid-content). */
 function hasMidEmoji(s) {
   const trimmed = s.trim();
-  // Trailer = emoji cluster after final punctuation, or emoji-only suffix after last word+punct.
   const withoutTrail = trimmed
     .replace(/(?:[?!…\.。？！])(?:\s*\p{Extended_Pictographic}\uFE0F?)+$/u, (m) =>
       m[0],
     )
     .replace(/(?:\s*\p{Extended_Pictographic}\uFE0F?)+$/u, "");
   return /\p{Extended_Pictographic}/u.test(withoutTrail);
+}
+
+/** Bad: emoji between a word character and punctuation. */
+function hasEmojiBeforePunct(s) {
+  return /[^\s?!…\.。？！]\s*\p{Extended_Pictographic}/u.test(s) &&
+    /\p{Extended_Pictographic}\uFE0F?\s*[?!…\.。？！]/u.test(s);
 }
 
 function flattenOptions(options) {
@@ -127,43 +125,79 @@ async function callLlm(system, user, { temperature = 0.9 } = {}) {
 }
 
 async function main() {
-  // Run through tsx if needed
-  let prompts = await loadPrompts();
+  const prompts = await loadPrompts();
   if (!prompts) {
     console.error("Run with: npx tsx scripts/prompt-eval.mjs");
     process.exit(1);
   }
 
-  const {
-    DEFAULT_SYSTEM_PROMPT,
-    buildSystemPrompt,
-    buildUserMessage,
-  } = prompts;
+  const { DEFAULT_SYSTEM_PROMPT, buildSystemPrompt, buildUserMessage } =
+    prompts;
 
   const cases = [
     {
-      name: "ORIGINAL + spam emoji (EN)",
-      text: "Did you eat?",
-      rewriteLevel: 0,
-      emojiLevel: 5,
-    },
-    {
-      name: "ORIGINAL + spam emoji (KO)",
+      name: "KO ORIGINAL spam · 밥",
       text: "밥 먹었어?",
       rewriteLevel: 0,
       emojiLevel: 5,
+      expectTopical: /[🍚🍽️😋]/u,
+      topicalLabel: "food",
     },
     {
-      name: "ORIGINAL + medium emoji mid check",
-      text: "I miss you",
+      name: "KO ORIGINAL medium · 보고싶어",
+      text: "보고 싶어",
       rewriteLevel: 0,
       emojiLevel: 3,
+      expectTopical: /[🥺💭💫❤️💕]/u,
+      topicalLabel: "miss",
     },
     {
-      name: "Warm + medium emoji mid check",
-      text: "I miss you",
+      name: "KO ORIGINAL spam · 비",
+      text: "오늘 비 오네",
+      rewriteLevel: 0,
+      emojiLevel: 5,
+      expectTopical: /[🌧️☔❄️]/u,
+      topicalLabel: "weather",
+    },
+    {
+      name: "KO ORIGINAL medium · 집",
+      text: "나 집 도착했어",
+      rewriteLevel: 0,
+      emojiLevel: 3,
+      expectTopical: /[🏠🚪🧸]/u,
+      topicalLabel: "home",
+    },
+    {
+      name: "KO ORIGINAL spam · 잘자",
+      text: "잘자 내일 봐",
+      rewriteLevel: 0,
+      emojiLevel: 5,
+      expectTopical: /[😴🌙💤]/u,
+      topicalLabel: "sleep",
+    },
+    {
+      name: "KO ORIGINAL medium · 커피",
+      text: "커피 마실래?",
+      rewriteLevel: 0,
+      emojiLevel: 3,
+      expectTopical: /[☕🧋🥤]/u,
+      topicalLabel: "drink",
+    },
+    {
+      name: "KO ORIGINAL spam · 생일",
+      text: "생일 축하해!",
+      rewriteLevel: 0,
+      emojiLevel: 5,
+      expectTopical: /[🎂🎉🥳]/u,
+      topicalLabel: "celebration",
+    },
+    {
+      name: "KO Warm medium · 보고싶어",
+      text: "보고 싶어",
       rewriteLevel: 3,
       emojiLevel: 3,
+      expectTopical: /[🥺💭💫❤️💕]/u,
+      topicalLabel: "miss",
     },
   ];
 
@@ -191,12 +225,15 @@ async function main() {
     for (const [i, opt] of options.entries()) {
       console.log(`  [${i}] ${opt}`);
     }
+
     if (c.rewriteLevel === 0) {
       const sourceNorm = stripEmoji(c.text);
       for (const opt of options) {
         const got = stripEmoji(opt);
         if (got !== sourceNorm) {
-          console.log(`  FAIL original lock: expected "${sourceNorm}" got "${got}"`);
+          console.log(
+            `  FAIL original lock: expected "${sourceNorm}" got "${got}"`,
+          );
           failed++;
         }
       }
@@ -213,6 +250,7 @@ async function main() {
         }
       }
     }
+
     if (c.emojiLevel >= 2) {
       const midOk = options.some(hasMidEmoji);
       if (!midOk) {
@@ -222,18 +260,26 @@ async function main() {
         console.log("  ok mid-emoji present in ≥1 option");
       }
     }
-    // Soft check: topical emoji when cues exist (food → rice/meal, etc.)
-    if (/밥|eat|food|meal/i.test(c.text) && c.emojiLevel >= 2) {
-      const topical = options.some((o) => /[🍚🍽️😋]/u.test(o));
-      if (!topical) {
-        console.log("  WARN topical emoji: expected a food-related emoji (🍚/🍽️/😋) in ≥1 option");
-      } else {
-        console.log("  ok topical food emoji present");
-      }
+
+    const badPunct = options.filter(hasEmojiBeforePunct);
+    if (badPunct.length > 0) {
+      console.log(
+        `  FAIL emoji-before-punct: ${badPunct.length} option(s) insert emoji between word and punctuation`,
+      );
+      failed++;
+    } else if (c.emojiLevel >= 1) {
+      console.log("  ok no emoji between word and punctuation");
     }
-    if (/miss|보고/i.test(c.text) && c.emojiLevel >= 2) {
-      const topical = options.some((o) => /[🥺💭💫❤️💕]/u.test(o));
-      if (topical) console.log("  ok topical miss/affection emoji present");
+
+    if (c.expectTopical && c.emojiLevel >= 2) {
+      const topical = options.some((o) => c.expectTopical.test(o));
+      if (!topical) {
+        console.log(
+          `  WARN topical emoji: expected ${c.topicalLabel} emoji in ≥1 option`,
+        );
+      } else {
+        console.log(`  ok topical ${c.topicalLabel} emoji present`);
+      }
     }
   }
 

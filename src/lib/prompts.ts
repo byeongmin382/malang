@@ -109,9 +109,9 @@ export const REWRITE_LEVELS: RewriteLevelMeta[] = [
 - The ONLY allowed change is inserting emoji (and spaces next to emoji if needed for readability).
 - High emoji intensity does NOT unlock rephrasing — still ORIGINAL text + emoji only.
 - Distinct options must differ only by emoji choice and/or emoji placement.
-- When adding emoji, insert them beside content words inside the sentence (based on meaning), not only after the final punctuation.
-- Never insert a space before existing punctuation (?, !, ., …). Keep punctuation glued to the preceding word/emoji (e.g. "먹었어💕?" or "먹었어 💕?" — never "먹었어 ?").
-- Never drop existing punctuation. If the source ends with "?", every option must still end with that same "?".
+- When adding emoji, insert them beside content words inside the sentence (based on meaning), and/or after punctuation — not only as one pile at the very end.
+- Never put emoji between a word and its punctuation. Punctuation stays glued to the word ("먹었어?"). If you want emoji near the end, place them AFTER the mark ("먹었어? 🥰") — never "먹었어 🥰?" or "먹었어🥰?".
+- Never drop existing punctuation. If the source ends with "?", every option must still contain that same "?".
 - Prefer content-matching emoji next to the words they relate to (e.g. after "밥" use 🍚/🍽️, after "miss"/"보고" use 🥺/💭), not only generic hearts.`,
   },
   {
@@ -192,7 +192,7 @@ Rules:
 7. If rewrite strength is ORIGINAL, _never_ add or remove additional word to the text except for emojis. This is critical.
 8. Output ONLY the rewritten message text — no quotes, labels, explanations, or bullet prefixes.
 9. Produce distinct alternatives when asked for multiple options (vary within the rewrite-strength limits; at ORIGINAL strength, vary emoji placement/choice only).
-10. Choose emoji that fit the message content (semantic match), and place them next to the words they color — not only as a trailer at the end. Examples: food/meal words → 🍚🍽️😋; love/miss → ❤️🥺💕; sleep → 😴🌙; home → 🏠. Mid-phrase placement is encouraged whenever emoji intensity is above NONE. Generic hearts are fine as seasoning, but prefer at least one content-matching emoji when the text clearly implies a topic.`;
+10. Choose emoji that fit the message content (semantic match), and place them next to the words they color — not only as a trailer at the end. Examples: food/meal words → 🍚🍽️😋; love/miss → ❤️🥺💕; sleep → 😴🌙; home → 🏠. Mid-phrase placement (between words) is encouraged whenever emoji intensity is above NONE. Never insert emoji between a word and its punctuation — keep "먹었어?" intact and put emoji after the mark if needed ("먹었어? 🥰"). Generic hearts are fine as seasoning, but prefer at least one content-matching emoji when the text clearly implies a topic.`;
 
 export function resolveStyleSnippet(
   styleId: StyleId,
@@ -238,7 +238,7 @@ export function buildSystemPrompt(
   }
   if (emojiLevel >= 1) {
     parts.push(
-      "EMOJI PLACEMENT CHECK: Anchor emoji to message content (after affective / key words). Reject drafts where every emoji sits only after the final punctuation — move some mid-sentence.",
+      "EMOJI PLACEMENT CHECK: Anchor emoji to message content (after key words, between words). Reject drafts where every emoji is only at the very end. Also reject any emoji inserted between a word and punctuation (bad: \"먹었어 🥰?\" / good: \"먹었어? 🥰\" or \"밥 🍚 먹었어?\").",
     );
   }
 
@@ -336,8 +336,14 @@ export function buildContentEmojiHints(
   }
 
   const cues = findContentEmojiCues(source);
+  const lastWordIdx = wordIndexes[wordIndexes.length - 1];
+
+  /** Insert after a content word. If it's the last word and punct exists, put emoji AFTER punct. */
   const insertAfterToken = (tokenIdx: number, emoji: string): string => {
     const copy = [...tokens];
+    if (tokenIdx === lastWordIdx && punct) {
+      return `${copy.join("")}${punct} ${emoji}`;
+    }
     copy[tokenIdx] = `${copy[tokenIdx]} ${emoji}`;
     return `${copy.join("")}${punct}`;
   };
@@ -349,10 +355,17 @@ export function buildContentEmojiHints(
 
   const sprinkleAll = (emojis: string[]): string => {
     const copy = [...tokens];
+    const afterPunct: string[] = [];
     wordIndexes.forEach((idx, i) => {
-      copy[idx] = `${copy[idx]} ${emojis[i % emojis.length]}`;
+      const emoji = emojis[i % emojis.length];
+      if (idx === lastWordIdx && punct) {
+        afterPunct.push(emoji);
+      } else {
+        copy[idx] = `${copy[idx]} ${emoji}`;
+      }
     });
-    return `${copy.join("")}${punct}`;
+    const trail = afterPunct.length ? ` ${afterPunct.join("")}` : "";
+    return `${copy.join("")}${punct}${trail}`;
   };
 
   const examples: string[] = [];
@@ -363,20 +376,32 @@ export function buildContentEmojiHints(
       const tokenIdx = findWordIndexForCue(tokens, wordIndexes, cue);
       const primary = cue.emojis[0];
       examples.push(insertAfterToken(tokenIdx, primary));
+      const placementNote =
+        tokenIdx === lastWordIdx && punct
+          ? `after the punctuation following "${tokens[tokenIdx]}"`
+          : `right after "${tokens[tokenIdx]}"`;
       cueLines.push(
-        `- Topic "${cue.label}" detected → prefer ${cue.emojis.join(" ")} next to the matching word (e.g. after "${tokens[tokenIdx]}").`,
+        `- Topic "${cue.label}" detected → prefer ${cue.emojis.join(" ")} ${placementNote}.`,
       );
     }
-    // Mix topical + affectionate
+    // Mix topical mid-word + affectionate after punct
     const firstCue = cues[0];
     const tokenIdx = findWordIndexForCue(tokens, wordIndexes, firstCue);
-    if (wordIndexes.length >= 2) {
-      const otherIdx =
-        wordIndexes.find((i) => i !== tokenIdx) ?? wordIndexes[wordIndexes.length - 1];
+    if (tokenIdx !== lastWordIdx) {
       const copy = [...tokens];
       copy[tokenIdx] = `${copy[tokenIdx]} ${firstCue.emojis[0]}`;
-      copy[otherIdx] = `${copy[otherIdx]} 🥰`;
-      examples.push(`${copy.join("")}${punct}`);
+      examples.push(
+        punct
+          ? `${copy.join("")}${punct} 🥰`
+          : insertAfterToken(lastWordIdx, "🥰"),
+      );
+    } else if (wordIndexes.length >= 2) {
+      const otherIdx = wordIndexes[0];
+      const copy = [...tokens];
+      copy[otherIdx] = `${copy[otherIdx]} ${firstCue.emojis[0]}`;
+      examples.push(
+        punct ? `${copy.join("")}${punct} 🥰` : `${copy.join("")} 🥰`,
+      );
     }
   } else {
     examples.push(insertAfterWord(0, "❤️"));
@@ -396,11 +421,8 @@ export function buildContentEmojiHints(
     examples.push(sprinkleAll(spray));
   }
 
-  // Always show a mid-word weave for short EN phrases (medium+)
   if (emojiLevel >= 2 && wordIndexes.length >= 2) {
-    examples.push(
-      insertAfterWord(0, cues[0]?.emojis[0] ?? "🥺"),
-    );
+    examples.push(insertAfterWord(0, cues[0]?.emojis[0] ?? "🥺"));
   }
 
   const unique = [...new Set(examples)];
@@ -411,8 +433,11 @@ export function buildContentEmojiHints(
 
   return `${cueBlock}Content-based placement examples using THIS message (wording locked; emoji only):
 ${unique.map((e) => `- ${e}`).join("\n")}
-Required: put emoji BETWEEN words (or after a word but BEFORE final punctuation). Keep "?"/"!" glued — never drop them, never write a space before punctuation.
-Bad pattern to avoid: "${core}${punct} ❤️🥰💕" (all emoji only after the final punctuation).`;
+Required:
+- Put some emoji BETWEEN words (mid-content).
+- Never insert emoji between a word and punctuation. Keep "먹었어?" / "eat?" intact; if needed, place emoji AFTER the mark ("먹었어? 🥰").
+- Never drop "?" / "!".
+Bad patterns: "${core} 🥰${punct}" (emoji between word and punct); "${core}${punct} ❤️🥰💕" as the ONLY pattern (all emoji trailer, no mid-content).`;
 }
 
 export function buildUserMessage(
@@ -436,9 +461,10 @@ Return ONLY a JSON object {"options":["..."]} with exactly ${count} strings.
 Each option must use the exact same wording as the source; vary only emoji choice and placement.
 Place emoji based on content — attach them next to the words they emphasize INSIDE the sentence.
 Hard requirements when emoji intensity > NONE:
-- At least one emoji in EVERY option must appear before the final word (not only after trailing punctuation).
-- Do not insert a space before existing punctuation (?, !, .), and do not drop that punctuation.
-- Prefer semantically matching emoji for detected topics (see cues), placed next to the related word (e.g. "밥 🍚", "miss 🥺").
+- At least one emoji in EVERY option must appear mid-content (between words), not only after the final punctuation.
+- Never insert emoji between a word and punctuation (bad: "먹었어 🥰?" / "eat 💕?"). Keep punctuation glued to the word; place end emoji AFTER the mark (good: "먹었어? 🥰").
+- Do not drop existing punctuation.
+- Prefer semantically matching emoji for detected topics (see cues), placed next to the related word when that word is not immediately before punctuation (e.g. "밥 🍚 먹었어?"); if the cue word is last, put topical emoji after the punctuation ("먹었어? 🍚") or on an earlier word.
 ${spamExtra}${placementHints}
 No markdown fences, no commentary.
 
