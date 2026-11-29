@@ -122,6 +122,7 @@ class MalangEngine(private val context: Context) {
         emojiLevel: Int,
         count: Int = 3,
         preferGpu: Boolean = true,
+        allowEdits: Boolean = false,
     ): RewriteResult {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
@@ -147,6 +148,18 @@ class MalangEngine(private val context: Context) {
             val backend = activeBackend
 
             withContext(Dispatchers.IO) {
+                if (allowEdits && rewriteLevel <= 0) {
+                    val freeform = generateFreeformInsert(
+                        loadedEngine = loadedEngine,
+                        text = trimmed,
+                        emojiLevel = emojiLevel,
+                        count = count,
+                    )
+                    if (freeform != null) {
+                        return@withContext freeform.copy(backend = backend)
+                    }
+                }
+
                 val systemPrompt = MalangPrompts.buildSystemPrompt(
                     rewriteLevel = rewriteLevel,
                     emojiLevel = emojiLevel,
@@ -210,6 +223,100 @@ class MalangEngine(private val context: Context) {
                 )
             }
         }
+    }
+
+    private suspend fun generateFreeformInsert(
+        loadedEngine: Engine,
+        text: String,
+        emojiLevel: Int,
+        count: Int,
+    ): RewriteResult? {
+        repeat(2) {
+            val systemPrompt = MalangPrompts.buildSystemPrompt(
+                rewriteLevel = 0,
+                emojiLevel = emojiLevel,
+                allowEdits = true,
+            )
+            val userMessage = MalangPrompts.buildUserMessage(
+                text = text,
+                count = count,
+                rewriteLevel = 0,
+                emojiLevel = emojiLevel,
+                allowEdits = true,
+            )
+            val generated = completeConversation(
+                loadedEngine = loadedEngine,
+                systemPrompt = systemPrompt,
+                userMessage = userMessage,
+                temperature = 0.6,
+                maxTokens = 768,
+            )
+            val options = RewriteParser.parseFreeformInsert(generated.raw, text, count)
+            if (options.isNotEmpty()) {
+                return RewriteResult(
+                    options = options,
+                    rawOutput = generated.raw,
+                    backend = null,
+                    ttftMs = generated.ttftMs,
+                    totalMs = generated.totalMs,
+                    chunkCount = generated.chunkCount,
+                )
+            }
+        }
+        return null
+    }
+
+    private data class Completion(
+        val raw: String,
+        val ttftMs: Long,
+        val totalMs: Long,
+        val chunkCount: Int,
+    )
+
+    private suspend fun completeConversation(
+        loadedEngine: Engine,
+        systemPrompt: String,
+        userMessage: String,
+        temperature: Double,
+        maxTokens: Int,
+    ): Completion {
+        val conversationConfig = ConversationConfig(
+            systemInstruction = Contents.of(systemPrompt),
+            samplerConfig = SamplerConfig(
+                topK = 40,
+                topP = 0.95,
+                temperature = temperature,
+            ),
+            extraContext = mapOf("enable_thinking" to false),
+            maxOutputToken = maxTokens,
+            thinkingConfig = ThinkingConfig(
+                enableThinking = false,
+                thinkingTokenBudget = 0,
+            ),
+        )
+        val startMs = SystemClock.elapsedRealtime()
+        var firstTokenMs: Long? = null
+        var chunks = 0
+        val rawBuilder = StringBuilder()
+        loadedEngine.createConversation(conversationConfig).use { conversation ->
+            conversation.sendMessageAsync(userMessage).collect { message ->
+                val piece = message.toString()
+                if (piece.isNotEmpty()) {
+                    if (firstTokenMs == null) {
+                        firstTokenMs = SystemClock.elapsedRealtime() - startMs
+                    }
+                    chunks += 1
+                    rawBuilder.append(piece)
+                }
+            }
+        }
+        val totalMs = SystemClock.elapsedRealtime() - startMs
+        return Completion(
+            raw = rawBuilder.toString().trim(),
+            ttftMs = firstTokenMs ?: totalMs,
+            totalMs = totalMs,
+            chunkCount = chunks,
+        )
     }
 
     suspend fun unload() = mutex.withLock {

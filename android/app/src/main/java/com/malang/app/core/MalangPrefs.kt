@@ -19,9 +19,15 @@ class MalangPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_PREFER_GPU, true)
         set(value) = prefs.edit().putBoolean(KEY_PREFER_GPU, value).apply()
 
+    /** When on, emoji may be inserted inside unspaced runs. Default off keeps word slots. */
+    var allowEdits: Boolean
+        get() = prefs.getBoolean(KEY_ALLOW_EDITS, false)
+        set(value) = prefs.edit().putBoolean(KEY_ALLOW_EDITS, value).apply()
+
     companion object {
         private const val KEY_REWRITE_LEVEL = "rewrite_level"
         private const val KEY_EMOJI_LEVEL = "emoji_level"
         private const val KEY_PREFER_GPU = "prefer_gpu"
+        private const val KEY_ALLOW_EDITS = "allow_edits"
     }
 }

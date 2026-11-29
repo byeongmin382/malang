@@ -43,6 +43,7 @@ data class ImeUiState(
     val isSelection: Boolean = false,
     val rewriteLevel: Int = 0,
     val emojiLevel: Int = 3,
+    val allowEdits: Boolean = false,
     val busy: Boolean = false,
     val statusText: String? = null,
     val errorText: String? = null,
@@ -98,6 +99,7 @@ class MalangImeService :
             modelReady = app.modelStorage.isModelReady(),
             rewriteLevel = 0,
             emojiLevel = emojiLevelState,
+            allowEdits = app.prefs.allowEdits,
             lastBackend = app.malangEngine.currentBackend,
         )
     }
@@ -111,6 +113,7 @@ class MalangImeService :
                     MalangKeyboardUi(
                         state = uiState,
                         onSelectEmojiLevel = ::onSelectEmojiLevel,
+                        onAllowEdits = ::onAllowEdits,
                         onRefreshDraft = ::refreshDraft,
                         onMalangIt = ::triggerRewrite,
                         onApplyOption = ::applyOption,
@@ -130,6 +133,7 @@ class MalangImeService :
 
         rewriteLevelState = 0
         emojiLevelState = app.prefs.emojiLevel.coerceIn(1, 5)
+        val allowEdits = app.prefs.allowEdits
 
         val sensitive = InputFieldHelper.isSensitiveField(editorInfo)
         val modelReady = app.modelStorage.isModelReady()
@@ -141,6 +145,7 @@ class MalangImeService :
                 sensitiveField = true,
                 rewriteLevel = 0,
                 emojiLevel = emojiLevelState,
+                allowEdits = allowEdits,
                 lastBackend = app.malangEngine.currentBackend,
             )
             return
@@ -156,6 +161,7 @@ class MalangImeService :
             isSelection = captured?.isSelection ?: false,
             rewriteLevel = rewriteLevelState,
             emojiLevel = emojiLevelState,
+            allowEdits = allowEdits,
             lastBackend = app.malangEngine.currentBackend,
             errorText = null,
             // Clear stale cards when switching to a brand-new input field
@@ -218,6 +224,11 @@ class MalangImeService :
         uiState = uiState.copy(emojiLevel = clamped, rewriteLevel = 0)
     }
 
+    private fun onAllowEdits(enabled: Boolean) {
+        app.prefs.allowEdits = enabled
+        uiState = uiState.copy(allowEdits = enabled)
+    }
+
     private fun refreshDraft() {
         if (uiState.sensitiveField) return
         val captured = InputFieldHelper.captureDraft(currentInputConnection)
@@ -254,6 +265,7 @@ class MalangImeService :
         }
 
         val eLevel = uiState.emojiLevel.coerceIn(1, 5)
+        val allowEdits = uiState.allowEdits
         val modelReady = app.modelStorage.isModelReady()
         if (!modelReady) {
             uiState = uiState.copy(
@@ -281,6 +293,7 @@ class MalangImeService :
                     emojiLevel = eLevel,
                     count = 3,
                     preferGpu = app.prefs.preferGpu,
+                    allowEdits = allowEdits,
                 )
                 uiState = uiState.copy(
                     busy = false,
