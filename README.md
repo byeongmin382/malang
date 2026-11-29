@@ -1,114 +1,35 @@
-# 말랑 · Malang
+# 말랑
 
-**Your words, softened with love.**
+**하고 싶은 말을, 더 다정하게.**
 
-Phase 1 playground: free-form text → affectionate rewrite. Prove transformation quality before keyboard / on-device models.
+말랑은 안드로이드 키보드예요. 평소 쓰던 키보드로 메시지를 적은 뒤 말랑으로 바꾸면, 그 글을 보내기 전에 더 부드럽게 다듬어 줘요. 카카오톡, 문자, 메모처럼 글을 쓰는 곳이면 어디든 쓸 수 있어요.
 
-> Phase 1 only — no keyboard, no voice, no on-device inference yet.
+휴대폰 안에서 동작해요. 처음 한 번 필요한 파일을 받은 뒤에는 인터넷 없이 써요. 적은 글은 휴대폰 밖으로 나가지 않아요.
 
-## What Phase 1 covers
+## 이렇게 써요
 
-- Free-form text input → warmer rewrite
-- **Locked-in on-device target: Gemma 4 E2B** (run locally via Ollama) + **Model toggle** to compare against OpenRouter Gemma 4 26B A4B & Gemma 3 4B
-- **Deterministic word-slot emoji insertion for `ORIGINAL`** (`rewriteLevel === 0`): model picks only slot indices + emojis, code splices them while preserving 100% of original wording and punctuation ergonomics
-- Editable system prompt & Soft style prompt in the UI
-- **Rewrite strength** slider (0–5: Original + emoji → Full rewrite)
-- **Emoji spam** slider (0–5)
-- Multiple rewrite options + **Regenerate**
-- Korean + English (+ code-switch); preserve sender perspective, language, and intent
-- **Mock fallback** when no API key (and non-localhost base URL) is set
+1. 평소 키보드로 하고 싶은 말을 적어요.
+2. 키보드의 지구본 버튼으로 **말랑**을 열어요.
+3. 글을 얼마나 다듬을지, 이모지를 얼마나 넣을지 골라요.
+4. **말랑하기**를 눌러요. 잠시 뒤 세 가지 문장이 나와요.
+5. 마음에 드는 문장을 누르면 입력창의 글이 바뀌어요.
+6. 원래 글로 돌아가고 싶으면 **되돌리기**를 눌러요.
+7. **이전 키보드**로 돌아가 메시지를 보내요.
 
-## Model strategy (Locked in: Gemma 4 E2B on-device)
+입력창에서 일부만 선택해 두면, 그 부분만 바꿉니다.
 
-Malang targets **Gemma 4 E2B** (~0.84 GB RAM text-only on mobile via LiteRT-LM) for on-device inference.
+## 할 수 있는 일
 
-| UI option | Model / Source | Role |
-| --- | --- | --- |
-| **Gemma 4 E2B** | `OPENAI_MODEL` + `OPENAI_BASE_URL` (`gemma4:e2b` on localhost Ollama) | Locked-in on-device target |
-| **Gemma 4 26B A4B** (Paid) | `google/gemma-4-26b-a4b-it` (OpenRouter) | Hosted Gemma 4 quality ceiling |
-| **Gemma 4 26B A4B** (Free) | `google/gemma-4-26b-a4b-it:free` (OpenRouter) | Free tier (may hit 429) |
-| **Gemma 3 4B** | `google/gemma-3-4b-it` (OpenRouter) | Legacy baseline |
+- **글 다듬기.** 글자는 그대로 두고 이모지만 넣거나, 뜻은 유지한 채 문장을 더 다정하게 다시 쓸 수 있어요. 그 사이 단계도 고를 수 있어요.
+- **이모지.** 하나도 넣지 않기부터, 문장 곳곳에 듬뿍 넣기까지 조절할 수 있어요.
+- **세 가지 제안.** 한 번에 세 문장이 나오고, 다시 만들 수 있어요.
+- **한국어와 영어.** 한국어로 쓰면 한국어로, 영어로 쓰면 영어로 남아요. 반말로 적은 글은 반말로 남아요.
+- **비밀번호 칸.** 비밀번호나 PIN을 넣는 곳에서는 말랑이 쉬어요.
 
-Requests to Gemma 4 disable thinking tokens automatically (`think: false` + `reasoning_effort: "none"` on localhost Ollama; `reasoning: { enabled: false }` on OpenRouter) so latency stays fast and JSON outputs don't truncate.
+말랑 앱을 열면 키보드를 켜는 방법과, 다른 앱에 들어가기 전에 글을 시험해 보는 칸이 있어요.
 
-### Running Gemma 4 E2B locally (Ollama)
+개발용 설명은 [docs/development.md](docs/development.md)에 있어요.
 
-```bash
-ollama pull gemma4:e2b
-```
+## 라이선스
 
-Set in `.env.local` (no API key needed for `localhost` / `127.0.0.1`):
-
-```bash
-OPENAI_BASE_URL=http://localhost:11434/v1
-OPENAI_MODEL=gemma4:e2b
-```
-
-Then run `npm run dev` and keep **Gemma 4 E2B** selected in the UI.
-
-## Run locally
-
-```bash
-npm install
-cp .env.example .env.local
-# configure local Ollama (gemma4:e2b) or OPENROUTER_API_KEY
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000).
-
-Without a key (and on a remote base URL), the UI still works in **mock mode** (deterministic sample rewrites).
-
-### Scripts & prompt eval
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Dev server (Turbopack) |
-| `npm run build` | Production build |
-| `npm run start` | Serve production build |
-| `npm run lint` | ESLint |
-| `OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_MODEL=gemma4:e2b npx tsx scripts/prompt-eval.mjs` | Run prompt checks against local **Gemma 4 E2B** |
-| `npx tsx scripts/prompt-eval.mjs --model=google/gemma-4-26b-a4b-it` | Run checks against a specific OpenRouter model |
-| `npx tsx scripts/prompt-eval.mjs --compare` | Compare Gemma 3 4B vs Gemma 4 26B A4B (paid) side by side |
-
-## Environment variables
-
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `OPENROUTER_API_KEY` | for OpenRouter | — | Preferred — OpenRouter API key |
-| `OPENAI_API_KEY` | alias | — | Also accepted (OpenAI-compatible Bearer token) |
-| `OPENAI_BASE_URL` | no | `https://openrouter.ai/api/v1` | OpenAI-compatible base URL (`localhost` allows keyless calls) |
-| `OPENAI_MODEL` | no | `gemma4:e2b` (local) / `google/gemma-4-26b-a4b-it` (remote) | Model id used by **Gemma 4 E2B** / Env default |
-| `OPENROUTER_SITE_URL` | no | repo URL | Optional OpenRouter `HTTP-Referer` |
-| `OPENROUTER_APP_NAME` | no | `Malang Phase 1` | Optional OpenRouter `X-Title` |
-
-**Never commit keys.** `.env`, `.env.local`, and other `.env.*` files (except `.env.example`) are gitignored.
-
-## API
-
-`POST /api/rewrite`
-
-```json
-{
-  "text": "Did you eat?",
-  "style": "soft",
-  "model": "env",
-  "systemPrompt": "(optional override)",
-  "styleSnippet": "(optional Soft style append)",
-  "emojiLevel": 2,
-  "rewriteLevel": 3,
-  "count": 3
-}
-```
-
-`model` accepts `"env"` or one of the allowlisted Gemma model ids in `src/lib/llm.ts`. `emojiLevel` is `0`–`5` (None → Spam). `rewriteLevel` is `0`–`5` (Original + slot-based emoji → Full rewrite).
-
-## Stack
-
-- Next.js (App Router) + React + TypeScript + Tailwind CSS
-- Server route → OpenAI-compatible chat completions (Gemma 4 E2B / Gemma 4 26B / Gemma 3 4B)
-- Default prompts & slot splicer in `src/lib/prompts.ts` and `src/lib/emoji-slots.ts`
-
-## License
-
-MIT — see [LICENSE](./LICENSE).
+MIT — [LICENSE](./LICENSE)
