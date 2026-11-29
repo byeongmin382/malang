@@ -66,12 +66,13 @@ export async function POST(request: Request) {
       ? Math.floor(body.seed)
       : Date.now();
 
-  const { apiKey, baseUrl, model } = resolveLlmConfig();
+  const { apiKey, baseUrl, model, keySource } = resolveLlmConfig();
   if (!apiKey) {
     return NextResponse.json({
       options: mockRewrite(text, styleRaw, count, seed),
       mode: "mock" as const,
       model: null,
+      keySource: null,
     });
   }
 
@@ -95,10 +96,17 @@ ${text}
   };
 
   // OpenRouter leaderboard headers (harmless on other OpenAI-compatible hosts)
-  if (baseUrl.includes("openrouter.ai")) {
-    headers["HTTP-Referer"] =
-      process.env.OPENROUTER_SITE_URL?.trim() || "https://github.com/byeongmin382/malang";
-    headers["X-Title"] = process.env.OPENROUTER_APP_NAME?.trim() || "Malang Phase 1";
+  if (baseUrl.includes("openrouter.ai") || keySource === "openrouter") {
+    const site =
+      (typeof process.env["OPENROUTER_SITE_URL"] === "string"
+        ? process.env["OPENROUTER_SITE_URL"].trim()
+        : "") || "https://github.com/byeongmin382/malang";
+    const title =
+      (typeof process.env["OPENROUTER_APP_NAME"] === "string"
+        ? process.env["OPENROUTER_APP_NAME"].trim()
+        : "") || "Malang Phase 1";
+    headers["HTTP-Referer"] = site;
+    headers["X-Title"] = title;
   }
 
   try {
@@ -124,14 +132,16 @@ ${text}
         options: mockRewrite(text, styleRaw, count, seed),
         mode: "mock" as const,
         model,
+        keySource,
         warning: `LLM request failed (${response.status}); using mock fallback.`,
       });
     }
 
     const data = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string | null } }>;
+      choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> | null } }>;
     };
-    const content = data.choices?.[0]?.message?.content ?? "";
+    const rawContent = data.choices?.[0]?.message?.content;
+    const content = normalizeContent(rawContent);
     const options = parseOptions(content, count);
 
     if (options.length === 0) {
@@ -139,6 +149,7 @@ ${text}
         options: mockRewrite(text, styleRaw, count, seed),
         mode: "mock" as const,
         model,
+        keySource,
         warning: "Could not parse model output; using mock fallback.",
       });
     }
@@ -147,6 +158,7 @@ ${text}
       options,
       mode: "live" as const,
       model,
+      keySource,
     });
   } catch (error) {
     console.error("Rewrite failed", error);
@@ -154,9 +166,23 @@ ${text}
       options: mockRewrite(text, styleRaw, count, seed),
       mode: "mock" as const,
       model,
+      keySource,
       warning: "LLM unreachable; using mock fallback.",
     });
   }
+}
+
+function normalizeContent(
+  content: string | Array<{ type?: string; text?: string }> | null | undefined,
+): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part?.text === "string" ? part.text : ""))
+      .join("")
+      .trim();
+  }
+  return "";
 }
 
 function parseOptions(content: string, count: number): string[] {

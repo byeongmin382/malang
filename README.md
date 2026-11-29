@@ -56,8 +56,8 @@ Without a key, the UI still works in **mock mode** (deterministic sample rewrite
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `OPENAI_API_KEY` | for live | — | API key (OpenRouter or other host) |
-| `OPENROUTER_API_KEY` | alias | — | Accepted if `OPENAI_API_KEY` is unset |
+| `OPENROUTER_API_KEY` | for live | — | Preferred — OpenRouter API key |
+| `OPENAI_API_KEY` | alias | — | Also accepted (OpenAI-compatible Bearer token) |
 | `OPENAI_BASE_URL` | no | `https://openrouter.ai/api/v1` | OpenAI-compatible base URL |
 | `OPENAI_MODEL` | no | `google/gemma-3-4b-it` | Model id |
 | `OPENROUTER_SITE_URL` | no | repo URL | Optional OpenRouter `HTTP-Referer` |

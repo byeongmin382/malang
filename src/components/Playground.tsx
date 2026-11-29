@@ -11,6 +11,7 @@ type RewriteResponse = {
   options?: string[];
   mode?: "live" | "mock";
   model?: string | null;
+  keySource?: "openrouter" | "openai" | null;
   warning?: string;
   error?: string;
 };
@@ -31,6 +32,9 @@ export function Playground() {
   const [options, setOptions] = useState<string[]>([]);
   const [mode, setMode] = useState<"live" | "mock" | null>(null);
   const [model, setModel] = useState<string | null>(null);
+  const [keySource, setKeySource] = useState<"openrouter" | "openai" | null>(
+    null,
+  );
   const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
@@ -83,6 +87,7 @@ export function Playground() {
         setOptions(data.options ?? []);
         setMode(data.mode ?? null);
         setModel(data.model ?? null);
+        setKeySource(data.keySource ?? null);
         setWarning(data.warning ?? null);
       });
     } catch {
@@ -226,14 +231,18 @@ export function Playground() {
         <div className="status-row" role="status">
           {error && <p className="status error">{error}</p>}
           {!error && warning && <p className="status warn">{warning}</p>}
-          {!error && mode === "mock" && (
+          {!error && mode === "mock" && !warning && (
             <p className="status muted">
-              Mock mode — set <code>OPENAI_API_KEY</code> for live LLM rewrites.
+              Mock mode — set <code>OPENROUTER_API_KEY</code> (or{" "}
+              <code>OPENAI_API_KEY</code>) for live Gemma 3 rewrites.
             </p>
           )}
           {!error && mode === "live" && (
             <p className="status muted">
-              Live · {model ?? "Gemma 3"} · {style}
+              Live
+              {keySource ? ` · ${keySource}` : ""}
+              {" · "}
+              {model ?? "Gemma 3"} · {style}
             </p>
           )}
         </div>

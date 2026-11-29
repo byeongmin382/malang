@@ -6,17 +6,31 @@ export const DEFAULT_LLM = {
   model: "google/gemma-3-4b-it",
 } as const;
 
+export type KeySource = "openrouter" | "openai" | null;
+
+/** Dynamic lookup so Next/build does not inline missing secrets as empty. */
+function readEnv(name: string): string {
+  const value = process.env[name];
+  return typeof value === "string" ? value.trim() : "";
+}
+
 export function resolveLlmConfig() {
-  const apiKey =
-    process.env.OPENAI_API_KEY?.trim() ||
-    process.env.OPENROUTER_API_KEY?.trim() ||
-    "";
+  // Prefer OpenRouter — that's the Phase 1 default host + the secret users set.
+  const openRouterKey = readEnv("OPENROUTER_API_KEY");
+  const openAiKey = readEnv("OPENAI_API_KEY");
+
+  const apiKey = openRouterKey || openAiKey;
+  const keySource: KeySource = openRouterKey
+    ? "openrouter"
+    : openAiKey
+      ? "openai"
+      : null;
 
   const baseUrl = (
-    process.env.OPENAI_BASE_URL?.trim() || DEFAULT_LLM.baseUrl
+    readEnv("OPENAI_BASE_URL") || DEFAULT_LLM.baseUrl
   ).replace(/\/$/, "");
 
-  const model = process.env.OPENAI_MODEL?.trim() || DEFAULT_LLM.model;
+  const model = readEnv("OPENAI_MODEL") || DEFAULT_LLM.model;
 
-  return { apiKey, baseUrl, model };
+  return { apiKey, baseUrl, model, keySource };
 }
