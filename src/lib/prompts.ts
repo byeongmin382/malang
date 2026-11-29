@@ -79,7 +79,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Heavy",
     preview: "❤️🥰💕",
     guidance:
-      "Emoji intensity: HEAVY. 4–6 playful, context-matching emojis woven across mid-sentence phrases AND the end — never clump all emojis only at the end.",
+      "Emoji intensity: HEAVY. 4–6 playful, context-matching emojis: put 1–2 mid-sentence right after key words/clauses AND 2–3 at the end — NEVER clump all emojis only at the end.",
   },
   {
     value: 5,
@@ -179,7 +179,7 @@ export const DEFAULT_SYSTEM_PROMPT = `You are Malang (말랑), an assistant that
 
 Rules:
 1. Rewrite AS THE SENDER editing their own draft — NEVER reply to the message, answer it, or comfort the sender as the recipient.
-2. Keep the exact same language AND speech level as the input (English stays English, Korean stays Korean, mixed stays mixed — NEVER translate; Korean 반말 stays 반말 and 존댓말 stays 존댓말, NEVER switch 반말 to 존댓말).
+2. Keep the exact same language AND speech level / formality as the input (English stays English, Korean stays Korean, mixed stays mixed — NEVER translate; casual stays casual, polite stays polite).
 3. Preserve the original intent and facts; sound natural and human, never stiff or poetic-cringe.
 4. Obey the Rewrite strength and Emoji intensity directives below strictly.
 5. Pick emojis from the actual meaning and emotion of each phrase (e.g. cost, frustration, food, sleep, work, affection), not just generic hearts.
@@ -281,7 +281,11 @@ Slots:
 ${formatted}`;
   }
 
-  return `Rewrite the sender's draft below into ${count} distinct softer alternatives (keep the sender's first-person perspective, the EXACT same language, and the same Korean politeness/반말 — do not reply to it, translate it, or switch 반말 to 존댓말).
+  const speechRule = /[가-힣]/.test(text)
+    ? "the sender's first-person perspective, Korean language, and exact same speech level (반말 stays 반말, 존댓말 stays 존댓말 — never switch 반말 to 존댓말)"
+    : "the sender's first-person perspective, formality, and the EXACT same language as the input (never translate to another language)";
+
+  return `Rewrite the sender's draft below into ${count} distinct softer alternatives (keep ${speechRule} — do not reply to it).
 Return ONLY valid JSON: {"options":["...", "..."]} with exactly ${count} strings. No markdown fences or commentary.
 
 Message:
