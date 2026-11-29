@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Malang" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#100C0A</item>
-        <item name="android:navigationBarColor">#100C0A</item>
-        <item name="android:windowBackground">#100C0A</item>
+        <item name="android:statusBarColor">#3E3834</item>
+        <item name="android:navigationBarColor">#3E3834</item>
+        <item name="android:windowBackground">#3E3834</item>
     </style>
 </resources>

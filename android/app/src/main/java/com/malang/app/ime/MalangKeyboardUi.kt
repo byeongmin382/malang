@@ -35,8 +35,12 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -109,7 +113,7 @@ fun MalangKeyboardUi(
                             shape = RoundedCornerShape(999.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(32.dp),
-                            border = BorderStroke(1.dp, Color(0xFF5A463C)),
+                            border = BorderStroke(1.dp, Color(0xFF8A7C72)),
                         ) {
                             Text("Undo", fontSize = 12.sp, color = ArcadeInkSoft)
                         }
@@ -119,7 +123,7 @@ fun MalangKeyboardUi(
                         shape = RoundedCornerShape(999.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier.height(32.dp),
-                        border = BorderStroke(1.dp, Color(0xFF5A463C)),
+                        border = BorderStroke(1.dp, Color(0xFF8A7C72)),
                     ) {
                         Text("Back ⌨️", fontSize = 12.sp, color = ArcadeInkSoft)
                     }
@@ -221,7 +225,7 @@ fun MalangKeyboardUi(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ArcadeCoral,
                             contentColor = Color.White,
-                            disabledContainerColor = Color(0xFF5A3028),
+                            disabledContainerColor = Color(0xFF8A5A4E),
                             disabledContentColor = Color(0xFFB9A498),
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
@@ -260,7 +264,7 @@ fun MalangKeyboardUi(
                     colors = SliderDefaults.colors(
                         thumbColor = ArcadeGold,
                         activeTrackColor = lerpWarm(intensity),
-                        inactiveTrackColor = Color(0xFF3A2A24),
+                        inactiveTrackColor = Color(0xFF7A7068),
                     ),
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
@@ -301,7 +305,7 @@ fun MalangKeyboardUi(
                         checkedThumbColor = ArcadeGold,
                         checkedTrackColor = ArcadeCoral,
                         uncheckedThumbColor = ArcadeInkSoft,
-                        uncheckedTrackColor = Color(0xFF3A2A24),
+                        uncheckedTrackColor = Color(0xFF7A7068),
                     ),
                 )
             }
@@ -336,11 +340,11 @@ fun MalangKeyboardUi(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (applied) Color(0xFF3A2018) else ArcadeSurface,
+                                containerColor = if (applied) Color(0xFF7A4E40) else ArcadeSurface,
                             ),
                             border = BorderStroke(
                                 width = if (applied) 1.5.dp else 1.dp,
-                                color = if (applied) ArcadeCoral else Color(0xFF3A2A24),
+                                color = if (applied) ArcadeCoral else Color(0xFF8A7C72),
                             ),
                         ) {
                             Row(
@@ -375,29 +379,46 @@ fun MalangKeyboardUi(
 
 @Composable
 private fun EmojiMarquee() {
-    val strip = "😀 😍 🤩 💥 🔥 ✨ 💖 😜 🥳 😎 💫 ⭐ "
+    val strip = "😀😍🤩💥🔥✨💖😜🥳😎💫⭐😆🤣😘🤪🎉💛🧡💥🎯🌈😜🫠🥹😀😍🤩💥🔥✨💖😜🥳😎💫⭐"
+    var stripWidth by remember { mutableIntStateOf(0) }
     val transition = rememberInfiniteTransition(label = "emoji-strip")
     val shift by transition.animateFloat(
         initialValue = 0f,
-        targetValue = -280f,
+        targetValue = -stripWidth.toFloat().coerceAtLeast(1f),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            animation = tween(
+                durationMillis = (stripWidth.coerceAtLeast(800) / 0.12f).toInt().coerceIn(5000, 16000),
+                easing = LinearEasing,
+            ),
         ),
         label = "emoji-shift",
     )
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(28.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .height(40.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(ArcadePanel),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Text(
-            text = strip + strip + strip,
-            fontSize = 16.sp,
-            modifier = Modifier.offset(x = shift.dp),
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier.offset { IntOffset(shift.roundToInt(), 0) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = strip,
+                fontSize = 22.sp,
+                maxLines = 1,
+                softWrap = false,
+                onTextLayout = { stripWidth = it.size.width },
+            )
+            Text(
+                text = strip,
+                fontSize = 22.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
