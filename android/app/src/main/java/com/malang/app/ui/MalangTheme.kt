@@ -5,9 +5,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val ArcadeBlack = Color(0xFF100C0A)
-val ArcadePanel = Color(0xFF1A120E)
-val ArcadeSurface = Color(0xFF261812)
+val ArcadeBlack = Color(0xFF3E3834)
+val ArcadePanel = Color(0xFF4E4742)
+val ArcadeSurface = Color(0xFF5C554F)
 val ArcadeInk = Color(0xFFFFF6EE)
 val ArcadeInkSoft = Color(0xFFCDB8A8)
 val ArcadeCoral = Color(0xFFFF4D2E)
