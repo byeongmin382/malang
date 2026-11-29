@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Malang · 말랑</string>
+    <string name="ime_name">Malang · 말랑</string>
+    <string name="ime_subtype_ko">말랑 (한국어)</string>
+    <string name="ime_subtype_en">Malang (English)</string>
 </resources>
