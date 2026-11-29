@@ -164,10 +164,6 @@ export async function POST(request: Request) {
     ],
   };
 
-  if (isLocal) {
-    payload.response_format = { type: "json_object" };
-  }
-
   applyThinkingDisable(payload, model, isLocal);
 
   try {
