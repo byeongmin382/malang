@@ -62,7 +62,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.malang.app.core.MalangPrefs
-import com.malang.app.core.MalangPrompts
 import com.malang.app.llm.ActiveBackend
 import com.malang.app.llm.DownloadProgress
 import com.malang.app.llm.MalangEngine
@@ -112,8 +111,9 @@ fun SandboxScreen(
     var preferGpu by remember { mutableStateOf(prefs.preferGpu) }
 
     var inputText by remember { mutableStateOf("") }
-    var rewriteSlider by remember { mutableFloatStateOf(prefs.rewriteLevel.toFloat()) }
-    var emojiSlider by remember { mutableFloatStateOf(prefs.emojiLevel.toFloat()) }
+    var emojiSlider by remember {
+        mutableFloatStateOf(prefs.emojiLevel.coerceIn(1, 5).toFloat())
+    }
 
     var busy by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -129,23 +129,19 @@ fun SandboxScreen(
                 modelReady = modelStorage.isModelReady()
                 engineLoaded = malangEngine.isLoaded
                 activeBackend = malangEngine.currentBackend
-                rewriteSlider = prefs.rewriteLevel.toFloat()
-                emojiSlider = prefs.emojiLevel.toFloat()
+                emojiSlider = prefs.emojiLevel.coerceIn(1, 5).toFloat()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val rewriteLevel = rewriteSlider.roundToInt().coerceIn(0, 5)
-    val emojiLevel = emojiSlider.roundToInt().coerceIn(0, 5)
-    val rewriteMeta = MalangPrompts.getRewriteMeta(rewriteLevel)
-    val emojiMeta = MalangPrompts.getEmojiMeta(emojiLevel)
+    val emojiLevel = emojiSlider.roundToInt().coerceIn(1, 5)
 
     fun startDownload() {
         if (downloadJob?.isActive == true) return
         errorMessage = null
-        statusMessage = "Downloading Gemma 4 E2B (~2.58 GB)…"
+        statusMessage = "휴대폰으로 받는 중이에요…"
         downloadJob = scope.launch {
             try {
                 modelStorage.downloadModel { progress ->
@@ -154,7 +150,7 @@ fun SandboxScreen(
                 modelReady = modelStorage.isModelReady()
                 partialBytes = modelStorage.partialBytes()
                 downloadProgress = null
-                statusMessage = "Gemma 4 E2B ready on device."
+                statusMessage = "휴대폰에 준비됐어요."
             } catch (_: CancellationException) {
                 partialBytes = modelStorage.partialBytes()
                 downloadProgress = null
@@ -172,7 +168,7 @@ fun SandboxScreen(
         if (busy || !modelReady) return
         busy = true
         errorMessage = null
-        statusMessage = "Loading Gemma 4 E2B (${if (preferGpu) "GPU" else "CPU"})…"
+        statusMessage = "준비하는 중이에요…"
         scope.launch {
             try {
                 val res = malangEngine.ensureLoaded(modelStorage.modelFile, preferGpu = preferGpu)
@@ -195,25 +191,21 @@ fun SandboxScreen(
     fun runRewrite() {
         val trimmed = inputText.trim()
         if (trimmed.isEmpty() || busy) return
-        if (!modelReady && !(rewriteLevel == 0 && emojiLevel == 0)) {
-            errorMessage = "Download Gemma 4 E2B first."
+        if (!modelReady) {
+            errorMessage = "먼저 휴대폰에 받아 주세요."
             return
         }
 
         busy = true
         errorMessage = null
-        statusMessage = if (engineLoaded || (rewriteLevel == 0 && emojiLevel == 0)) {
-            "Softening on device…"
-        } else {
-            "Loading Gemma 4 E2B & softening…"
-        }
+        statusMessage = "이모지를 넣는 중이에요…"
 
         scope.launch {
             try {
                 val res = malangEngine.rewrite(
                     modelFile = modelStorage.modelFile,
                     text = trimmed,
-                    rewriteLevel = rewriteLevel,
+                    rewriteLevel = 0,
                     emojiLevel = emojiLevel,
                     count = 3,
                     preferGpu = preferGpu,
@@ -240,7 +232,7 @@ fun SandboxScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(MalangBgMid, MalangBgDeep, Color(0xFFFFF8F4)),
+                    colors = listOf(MalangBgMid, MalangBgDeep, MalangBgDeep),
                 ),
             )
             .safeDrawingPadding()
@@ -261,21 +253,20 @@ fun SandboxScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "말랑",
-                    fontSize = 44.sp,
+                    text = "이모지네이터",
+                    fontSize = 40.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MalangAccentDeep,
+                    color = Color.White,
                 )
                 Text(
-                    text = "MALANG · ANDROID KEYBOARD POC",
-                    fontSize = 12.sp,
-                    letterSpacing = 2.5.sp,
+                    text = "이모지 폭격기",
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MalangAccent,
+                    color = MalangAccentDeep,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "On-device Gemma 4 E2B rewrite keyboard + sandbox",
+                    text = "글자는 그대로, 이모지만 폭격해요.",
                     fontSize = 13.sp,
                     color = MalangInkSoft,
                     textAlign = TextAlign.Center,
@@ -294,16 +285,16 @@ fun SandboxScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = if (imeEnabled) "Malang Keyboard · Enabled ✓" else "1. Enable Malang Keyboard",
+                        text = if (imeEnabled) "이모지네이터 키보드 · 켜짐" else "1. 이모지네이터 키보드 켜기",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         color = if (imeEnabled) MalangAccentDeep else MalangInk,
                     )
                     Text(
                         text = if (imeEnabled) {
-                            "Type a draft in KakaoTalk / Messages (or the box below), tap the keyboard globe icon to switch to Malang, tap an option to replace, then tap Back ⌨️."
+                            "카카오톡이나 문자에 글을 적고, 지구본으로 이모지네이터를 연 다음 바꾸기!를 누르세요."
                         } else {
-                            "Turn on Malang · 말랑 in Android Keyboard Settings, then switch to it with the globe / keyboard icon whenever you want to soften a draft."
+                            "설정에서 이모지네이터를 켠 뒤, 키보드 지구본으로 바꾸면 이모지를 넣을 수 있어요."
                         },
                         fontSize = 12.sp,
                         color = MalangInkSoft,
@@ -321,7 +312,7 @@ fun SandboxScreen(
                                 containerColor = if (imeEnabled) MalangInkSoft else MalangAccent,
                             ),
                         ) {
-                            Text(if (imeEnabled) "Keyboard settings" else "Enable Malang Keyboard")
+                            Text(if (imeEnabled) "키보드 설정" else "이모지네이터 켜기")
                         }
                         if (imeEnabled) {
                             OutlinedButton(
@@ -356,7 +347,7 @@ fun SandboxScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Gemma 4 E2B · LiteRT-LM",
+                                text = "휴대폰 안의 파일",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                                 color = MalangInk,
@@ -460,7 +451,7 @@ fun SandboxScreen(
                                     shape = RoundedCornerShape(999.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = MalangAccent),
                                 ) {
-                                    Text(if (partialBytes > 0L) "Resume download" else "Download Gemma 4 E2B")
+                                    Text(if (partialBytes > 0L) "이어서 받기" else "휴대폰에 받기")
                                 }
                             }
                         } else {
@@ -541,7 +532,7 @@ fun SandboxScreen(
                 value = inputText,
                 onValueChange = { inputText = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Your message (or test Malang Keyboard here)") },
+                label = { Text("시험해 볼 글") },
                 placeholder = { Text("밥 먹었어? / Did you eat?") },
                 minLines = 3,
                 maxLines = 6,
@@ -570,72 +561,24 @@ fun SandboxScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "REWRITE STRENGTH",
+                            text = "강도",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MalangInkSoft,
                         )
                         Text(
-                            text = rewriteMeta.label,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MalangAccentDeep,
-                        )
-                    }
-                    Slider(
-                        value = rewriteSlider,
-                        onValueChange = {
-                            rewriteSlider = it
-                            prefs.rewriteLevel = it.roundToInt().coerceIn(0, 5)
-                        },
-                        valueRange = 0f..5f,
-                        steps = 4,
-                        colors = SliderDefaults.colors(
-                            thumbColor = MalangAccentDeep,
-                            activeTrackColor = MalangAccent,
-                            inactiveTrackColor = MalangBgMid,
-                        ),
-                    )
-                    Text(
-                        text = if (rewriteLevel == 0) {
-                            "Step 4 word-slot mode: 100% original wording lock"
-                        } else {
-                            "Soft · ${rewriteMeta.label}"
-                        },
-                        fontSize = 11.sp,
-                        color = MalangInkSoft,
-                    )
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "EMOJI SPAM",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MalangInkSoft,
-                        )
-                        Text(
-                            text = buildString {
-                                append(emojiMeta.label)
-                                if (emojiMeta.preview.isNotEmpty()) append(" ${emojiMeta.preview}")
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MalangAccentDeep,
+                            text = listOf("🙂", "😊", "😍", "🤩", "💥")[emojiLevel - 1],
+                            fontSize = 18.sp,
                         )
                     }
                     Slider(
                         value = emojiSlider,
                         onValueChange = {
                             emojiSlider = it
-                            prefs.emojiLevel = it.roundToInt().coerceIn(0, 5)
+                            prefs.emojiLevel = it.roundToInt().coerceIn(1, 5)
                         },
-                        valueRange = 0f..5f,
-                        steps = 4,
+                        valueRange = 1f..5f,
+                        steps = 3,
                         colors = SliderDefaults.colors(
                             thumbColor = MalangAccentDeep,
                             activeTrackColor = MalangAccent,
@@ -653,13 +596,13 @@ fun SandboxScreen(
             ) {
                 Button(
                     onClick = { runRewrite() },
-                    enabled = inputText.trim().isNotEmpty() && !busy && (modelReady || (rewriteLevel == 0 && emojiLevel == 0)),
+                    enabled = inputText.trim().isNotEmpty() && !busy && modelReady,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MalangAccent),
                 ) {
                     Text(
-                        text = if (busy) "Softening…" else "Malang it",
+                        text = if (busy) "…" else "바꾸기!",
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
