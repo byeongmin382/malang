@@ -147,7 +147,8 @@ export async function POST(request: Request) {
       headers,
       body: JSON.stringify({
         model,
-        temperature: 0.9,
+        // Lower temperature for ORIGINAL so wording/punctuation lock is obeyed.
+        temperature: rewriteLevel === 0 ? 0.4 : 0.9,
         max_tokens: 512,
         messages: [
           { role: "system", content: fullSystem },
@@ -249,6 +250,19 @@ function normalizeContent(
   return "";
 }
 
+function flattenStringOptions(options: unknown[]): string[] {
+  const out: string[] = [];
+  for (const item of options) {
+    if (typeof item === "string") {
+      const trimmed = item.trim();
+      if (trimmed) out.push(trimmed);
+    } else if (Array.isArray(item)) {
+      out.push(...flattenStringOptions(item));
+    }
+  }
+  return out;
+}
+
 function parseOptions(content: string, count: number): string[] {
   const cleaned = content
     .replace(/```(?:json)?/gi, "")
@@ -260,11 +274,7 @@ function parseOptions(content: string, count: number): string[] {
     try {
       const parsed = JSON.parse(jsonSlice) as { options?: unknown };
       if (Array.isArray(parsed.options)) {
-        return parsed.options
-          .filter((item): item is string => typeof item === "string")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .slice(0, count);
+        return flattenStringOptions(parsed.options).slice(0, count);
       }
     } catch {
       // fall through

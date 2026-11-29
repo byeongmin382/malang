@@ -82,7 +82,7 @@ export const EMOJI_LEVELS: EmojiLevelMeta[] = [
     shortLabel: "Spam",
     preview: "❤️🥰💕✨🥺",
     guidance:
-      "Emoji intensity: SPAM. Lots of affectionate emoji (💕🥰❤️✨🥺🔥). Weave them next to multiple content words across the sentence. A long trailer-only pile at the end is NOT enough — most emoji should sit mid-content.",
+      "Emoji intensity: SPAM. Lots of affectionate emoji (💕🥰❤️✨🥺🔥) — roughly 5+ total. Weave them BETWEEN content words across the sentence (e.g. \"Did 💕 you 🥰 eat ✨?\"). A trailer-only pile after the final punctuation is a failure; most emoji must sit mid-content.",
   },
 ];
 
@@ -109,7 +109,8 @@ export const REWRITE_LEVELS: RewriteLevelMeta[] = [
 - The ONLY allowed change is inserting emoji (and spaces next to emoji if needed for readability).
 - High emoji intensity does NOT unlock rephrasing — still ORIGINAL text + emoji only.
 - Distinct options must differ only by emoji choice and/or emoji placement.
-- When adding emoji, insert them beside content words inside the sentence (based on meaning), not only after the final punctuation.`,
+- When adding emoji, insert them beside content words inside the sentence (based on meaning), not only after the final punctuation.
+- Never insert a space before existing punctuation (?, !, ., …). Keep punctuation glued to the preceding word/emoji (e.g. "먹었어💕?" or "먹었어 💕?" — never "먹었어 ?").`,
   },
   {
     value: 1,
@@ -243,7 +244,10 @@ export function buildSystemPrompt(
 }
 
 /** Concrete mid-content emoji examples derived from the actual source text. */
-export function buildContentEmojiHints(text: string): string {
+export function buildContentEmojiHints(
+  text: string,
+  emojiLevel: EmojiLevel = DEFAULT_EMOJI_LEVEL,
+): string {
   const source = text.trim();
   if (!source) return "";
 
@@ -257,7 +261,7 @@ export function buildContentEmojiHints(text: string): string {
     .filter((i) => i >= 0);
 
   if (wordIndexes.length === 0) {
-    return `Content-based placement idea: insert emoji beside the main word before any trailing punctuation.`;
+    return `Content-based placement idea: insert emoji beside the main word before any trailing punctuation. Keep punctuation attached (no space before ?!).`;
   }
 
   const insertAfterWord = (wordPos: number, emoji: string): string => {
@@ -267,20 +271,31 @@ export function buildContentEmojiHints(text: string): string {
     return `${copy.join("")}${punct}`;
   };
 
+  /** Sprinkle one emoji after every content word (strong mid-content pattern). */
+  const sprinkleAll = (emojis: string[]): string => {
+    const copy = [...tokens];
+    wordIndexes.forEach((idx, i) => {
+      const emoji = emojis[i % emojis.length];
+      copy[idx] = `${copy[idx]} ${emoji}`;
+    });
+    return `${copy.join("")}${punct}`;
+  };
+
   const examples: string[] = [];
-  // After first content word
   examples.push(insertAfterWord(0, "❤️"));
-  // After a middle content word when available
   if (wordIndexes.length >= 2) {
-    examples.push(insertAfterWord(Math.floor(wordIndexes.length / 2), "🥰"));
+    examples.push(insertAfterWord(Math.floor((wordIndexes.length - 1) / 2), "🥰"));
   }
-  // After last content word but before punctuation (still not a pure trailer pile)
   examples.push(insertAfterWord(wordIndexes.length - 1, "💕"));
+  if (emojiLevel >= 4) {
+    examples.push(sprinkleAll(["💕", "🥰", "✨", "🥺", "❤️"]));
+  }
 
   const unique = [...new Set(examples)];
   return `Content-based placement examples using THIS message (wording locked; emoji only):
 ${unique.map((e) => `- ${e}`).join("\n")}
-Bad pattern to avoid: "${core}${punct} ❤️🥰💕" (all emoji only at the very end).`;
+Required: put emoji BETWEEN words (or after a word but BEFORE final punctuation). Keep "?"/"!" glued — never write a space before punctuation.
+Bad pattern to avoid: "${core}${punct} ❤️🥰💕" (all emoji only after the final punctuation).`;
 }
 
 export function buildUserMessage(
@@ -290,15 +305,23 @@ export function buildUserMessage(
   emojiLevel: EmojiLevel = DEFAULT_EMOJI_LEVEL,
 ): string {
   const placementHints =
-    emojiLevel >= 1 ? `\n${buildContentEmojiHints(text)}\n` : "";
+    emojiLevel >= 1 ? `\n${buildContentEmojiHints(text, emojiLevel)}\n` : "";
+
+  const spamExtra =
+    emojiLevel >= 5
+      ? `\nFor SPAM intensity on short messages, prefer a between-word weave such as inserting emoji after nearly every content word (see examples). Do not output trailer-only lines.\n`
+      : "";
 
   if (rewriteLevel === 0) {
     return `Task: Keep the message below CHARACTER-IDENTICAL except for emoji inserts.
 
 Return ONLY a JSON object {"options":["..."]} with exactly ${count} strings.
 Each option must use the exact same wording as the source; vary only emoji choice and placement.
-Place emoji based on content — attach them next to the words they emphasize inside the sentence. When emoji intensity is above NONE, at least one option must have an emoji before the final word (not only after trailing punctuation).
-${placementHints}
+Place emoji based on content — attach them next to the words they emphasize INSIDE the sentence.
+Hard requirements when emoji intensity > NONE:
+- At least one emoji in EVERY option must appear before the final word (not only after trailing punctuation).
+- Do not insert a space before existing punctuation (?, !, .).
+${spamExtra}${placementHints}
 No markdown fences, no commentary.
 
 Source message:
@@ -311,7 +334,7 @@ ${text}
 
 Return ONLY a JSON object of the form {"options":["...","..."]} with exactly ${count} strings. No markdown fences, no commentary.
 Place emoji based on content meaning (next to the words they color), including mid-sentence — not only trailing at the end.
-${placementHints}
+${spamExtra}${placementHints}
 Message:
 """
 ${text}

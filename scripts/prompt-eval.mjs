@@ -55,20 +55,33 @@ function stripEmoji(s) {
   return s
     .replace(/\p{Extended_Pictographic}/gu, "")
     .replace(/\uFE0F/g, "")
+    // Ignore spaces introduced next to punctuation when emoji was inserted nearby.
+    .replace(/\s+([?!…\.。？！])/gu, "$1")
     .replace(/\s+/g, " ")
     .trim();
 }
 
 function hasMidEmoji(s) {
   const trimmed = s.trim();
-  const withoutTrail = trimmed.replace(
-    /(?:\s*\p{Extended_Pictographic}\uFE0F?)+$/u,
-    "",
-  );
+  // Trailer = emoji cluster after final punctuation, or emoji-only suffix after last word+punct.
+  const withoutTrail = trimmed
+    .replace(/(?:[?!…\.。？！])(?:\s*\p{Extended_Pictographic}\uFE0F?)+$/u, (m) =>
+      m[0],
+    )
+    .replace(/(?:\s*\p{Extended_Pictographic}\uFE0F?)+$/u, "");
   return /\p{Extended_Pictographic}/u.test(withoutTrail);
 }
 
-async function callLlm(system, user) {
+function flattenOptions(options) {
+  const out = [];
+  for (const item of options) {
+    if (typeof item === "string") out.push(item);
+    else if (Array.isArray(item)) out.push(...flattenOptions(item));
+  }
+  return out;
+}
+
+async function callLlm(system, user, { temperature = 0.9 } = {}) {
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
@@ -79,7 +92,7 @@ async function callLlm(system, user) {
     },
     body: JSON.stringify({
       model,
-      temperature: 0.9,
+      temperature,
       max_tokens: 512,
       messages: [
         { role: "system", content: system },
@@ -100,7 +113,7 @@ async function callLlm(system, user) {
     try {
       const parsed = JSON.parse(cleaned.slice(start, end + 1));
       if (Array.isArray(parsed.options)) {
-        return parsed.options.filter((x) => typeof x === "string");
+        return flattenOptions(parsed.options).filter((x) => typeof x === "string");
       }
     } catch {
       // fall through
@@ -167,7 +180,9 @@ async function main() {
     process.stdout.write(`\n== ${c.name} ==\n`);
     let options;
     try {
-      options = await callLlm(system, user);
+      options = await callLlm(system, user, {
+        temperature: c.rewriteLevel === 0 ? 0.4 : 0.9,
+      });
     } catch (err) {
       console.error("ERROR", err.message);
       failed++;
