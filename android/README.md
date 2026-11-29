@@ -10,7 +10,7 @@ On-device **Gemma 4 E2B** Android rewrite keyboard powered by Google AI Edge **L
 ## Install & enable on your Android phone (no `adb` required)
 
 1. Open the latest green **Android CI** run in GitHub Actions.
-2. Download **`malang-android-debug-apk`**, unzip `app-debug.apk`, and tap to install.
+2. Download the **`malang-0.2.<versionCode>-debug`** artifact, unzip `malang-0.2.<versionCode>-debug.apk`, and tap to install. The version matches the APK `versionName`.
    - Debug APKs are signed with the stable key in `android/keystore/debug.keystore`, and each CI build gets a higher `versionCode`.
    - The APK already on your phone was signed with an older one-off CI key, so **this next install still needs one uninstall**. After that, later APKs update in place and keep the downloaded Gemma 4 E2B model.
 3. Open **Malang · 말랑** → tap **Enable Malang Keyboard** → toggle **Malang · 말랑** ON in Android Keyboard Settings.
