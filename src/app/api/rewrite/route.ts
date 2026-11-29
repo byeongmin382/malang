@@ -12,6 +12,8 @@ type RewriteBody = {
   text?: string;
   style?: string;
   systemPrompt?: string;
+  /** Editable style append block (overrides default preset snippet) */
+  styleSnippet?: string;
   count?: number;
   /** Client seed so mock Regenerate can vary without an API key */
   seed?: number;
@@ -60,6 +62,16 @@ export async function POST(request: Request) {
     typeof body.systemPrompt === "string" && body.systemPrompt.trim()
       ? body.systemPrompt
       : undefined;
+  const styleSnippet =
+    typeof body.styleSnippet === "string" && body.styleSnippet.trim()
+      ? body.styleSnippet.trim()
+      : undefined;
+  if (styleSnippet && styleSnippet.length > 4000) {
+    return NextResponse.json(
+      { error: "styleSnippet must be 4000 characters or fewer" },
+      { status: 400 },
+    );
+  }
   const count = parseCount(body.count);
   const seed =
     typeof body.seed === "number" && Number.isFinite(body.seed)
@@ -79,6 +91,7 @@ export async function POST(request: Request) {
   const fullSystem = buildSystemPrompt(
     systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
     styleRaw,
+    styleSnippet,
   );
 
   const userMessage = `Rewrite the message below into ${count} distinct affectionate alternatives.

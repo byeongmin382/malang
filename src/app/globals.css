@@ -226,6 +226,14 @@ textarea {
   animation: rise 0.3s ease;
 }
 
+.style-effect-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
 .style-effect-title {
   margin: 0;
   font-size: 0.78rem;
@@ -241,18 +249,28 @@ textarea {
   color: var(--ink);
 }
 
-.style-effect-snippet {
-  margin: 0;
-  padding: 0.75rem 0.9rem;
-  border-radius: 0.85rem;
+.style-prompt-input {
+  width: 100%;
+  resize: vertical;
   border: 1px dashed color-mix(in srgb, var(--accent) 35%, transparent);
-  background: rgba(255, 255, 255, 0.4);
-  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(8px);
+  border-radius: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  color: var(--ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.78rem;
   line-height: 1.45;
-  white-space: pre-wrap;
-  word-break: break-word;
+  outline: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.style-prompt-input:focus {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 4px rgba(226, 85, 122, 0.12);
 }
 
 .style-btn {
@@ -397,11 +415,6 @@ textarea {
   min-height: 12rem;
 }
 
-.prompt-composed {
-  min-height: 14rem;
-  opacity: 0.92;
-  background: rgba(255, 248, 246, 0.85);
-}
 
 .status-row {
   display: flex;

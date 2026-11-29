@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
-  buildSystemPrompt,
   DEFAULT_SYSTEM_PROMPT,
+  defaultStyleSnippets,
   getStylePreset,
   STYLE_PRESETS,
   type StyleId,
@@ -30,6 +30,7 @@ export function Playground() {
   const [text, setText] = useState("");
   const [style, setStyle] = useState<StyleId>("soft");
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
+  const [styleSnippets, setStyleSnippets] = useState(defaultStyleSnippets);
   const [promptOpen, setPromptOpen] = useState(false);
   const [options, setOptions] = useState<string[]>([]);
   const [mode, setMode] = useState<"live" | "mock" | null>(null);
@@ -46,6 +47,7 @@ export function Playground() {
   const [loading, setLoading] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const promptId = useId();
+  const stylePromptId = useId();
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setEntered(true));
@@ -76,6 +78,7 @@ export function Playground() {
           text: trimmed,
           style,
           systemPrompt,
+          styleSnippet: styleSnippets[style],
           count: 3,
           seed: Date.now(),
         }),
@@ -111,8 +114,6 @@ export function Playground() {
 
   const busy = loading || isPending;
   const activePreset = getStylePreset(style);
-  const composedSystemPrompt = buildSystemPrompt(systemPrompt, style);
-  const styleAppendBlock = `Style preset — ${activePreset.label} (${activePreset.labelKo}):\n${activePreset.snippet}`;
 
   return (
     <div className={`playground ${entered ? "is-entered" : ""}`}>
@@ -176,11 +177,37 @@ export function Playground() {
         </div>
 
         <aside className="style-effect" aria-live="polite">
-          <p className="style-effect-title">
-            Appended to system prompt · {activePreset.label}
-          </p>
+          <div className="style-effect-header">
+            <label className="style-effect-title" htmlFor={stylePromptId}>
+              Style prompt · appended for {activePreset.label}
+            </label>
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() =>
+                setStyleSnippets((prev) => ({
+                  ...prev,
+                  [style]: activePreset.snippet,
+                }))
+              }
+            >
+              Reset style
+            </button>
+          </div>
           <p className="style-effect-desc">{activePreset.description}</p>
-          <pre className="style-effect-snippet">{styleAppendBlock}</pre>
+          <textarea
+            id={stylePromptId}
+            className="style-prompt-input"
+            rows={4}
+            value={styleSnippets[style]}
+            onChange={(e) =>
+              setStyleSnippets((prev) => ({
+                ...prev,
+                [style]: e.target.value,
+              }))
+            }
+            spellCheck={false}
+          />
         </aside>
 
         <div className="actions">
@@ -219,8 +246,8 @@ export function Playground() {
           {promptOpen && (
             <div id={promptId} className="prompt-body">
               <p className="prompt-hint">
-                Base system prompt (editable). On each rewrite the selected style
-                block is appended automatically — see the composed preview below.
+                Base system prompt. The style prompt above is appended on every
+                rewrite.
               </p>
               <label className="field-label" htmlFor="malang-base-prompt">
                 Base system prompt
@@ -240,21 +267,6 @@ export function Playground() {
               >
                 Reset to default
               </button>
-              <label className="field-label" htmlFor="malang-composed-prompt">
-                Full system message sent to the LLM
-              </label>
-              <p className="prompt-hint">
-                Base + style append for <strong>{activePreset.label}</strong>.
-                Read-only preview of what Gemma receives as the system role.
-              </p>
-              <textarea
-                id="malang-composed-prompt"
-                className="prompt-input prompt-composed"
-                rows={12}
-                value={composedSystemPrompt}
-                readOnly
-                spellCheck={false}
-              />
             </div>
           )}
         </div>
@@ -266,8 +278,9 @@ export function Playground() {
           {!error && warning && <p className="status warn">{warning}</p>}
           {!error && mode === "mock" && !warning && (
             <p className="status muted">
-              Mock mode — set <code>OPENROUTER_API_KEY</code> (or{" "}
-              <code>OPENAI_API_KEY</code>) for live Gemma 3 rewrites.
+              Mock mode — no API key in this runtime. Cursor Secrets apply on
+              the published app; for local use set{" "}
+              <code>OPENROUTER_API_KEY</code> in <code>.env.local</code>.
             </p>
           )}
           {!error && mode === "live" && (

@@ -59,12 +59,20 @@ Rules:
 export function buildSystemPrompt(
   basePrompt: string,
   styleId: StyleId,
+  styleSnippet?: string,
 ): string {
   const preset = STYLE_PRESETS.find((p) => p.id === styleId) ?? STYLE_PRESETS[0];
+  const snippet = styleSnippet?.trim() || preset.snippet;
   return `${basePrompt.trim()}
 
 Style preset — ${preset.label} (${preset.labelKo}):
-${preset.snippet}`;
+${snippet}`;
+}
+
+export function defaultStyleSnippets(): Record<StyleId, string> {
+  return Object.fromEntries(
+    STYLE_PRESETS.map((p) => [p.id, p.snippet]),
+  ) as Record<StyleId, string>;
 }
 
 export function getStylePreset(id: StyleId): StylePreset {
