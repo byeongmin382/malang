@@ -2,6 +2,8 @@ name: Android CI
 
 on:
   push:
+    branches:
+      - main
     paths:
       - "android/**"
       - ".github/workflows/android-ci.yml"
@@ -10,6 +12,10 @@ on:
       - "android/**"
       - ".github/workflows/android-ci.yml"
   workflow_dispatch:
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -36,9 +42,18 @@ jobs:
       - name: Run unit tests & build debug APK
         run: gradle testDebugUnitTest assembleDebug --stacktrace
 
+      - name: Name debug APK with version
+        run: |
+          version_name="0.2.$((1000 + GITHUB_RUN_NUMBER))"
+          src="app/build/outputs/apk/debug/app-debug.apk"
+          dest="app/build/outputs/apk/debug/malang-${version_name}-debug.apk"
+          mv "$src" "$dest"
+          echo "VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
+          echo "APK_PATH=android/${dest}" >> "$GITHUB_ENV"
+
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: malang-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: malang-${{ env.VERSION_NAME }}-debug
+          path: ${{ env.APK_PATH }}
           retention-days: 14

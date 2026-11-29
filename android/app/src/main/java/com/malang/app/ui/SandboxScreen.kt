@@ -3,6 +3,9 @@ package com.malang.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -38,6 +41,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +58,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.malang.app.core.MalangPrefs
 import com.malang.app.core.MalangPrompts
 import com.malang.app.llm.ActiveBackend
 import com.malang.app.llm.DownloadProgress
@@ -87,10 +95,13 @@ private val SAMPLE_PROMPTS = listOf(
 fun SandboxScreen(
     modelStorage: ModelStorage,
     malangEngine: MalangEngine,
+    prefs: MalangPrefs,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
+    var imeEnabled by remember { mutableStateOf(isMalangImeEnabled(context)) }
     var modelReady by remember { mutableStateOf(modelStorage.isModelReady()) }
     var partialBytes by remember { mutableStateOf(modelStorage.partialBytes()) }
     var downloadProgress by remember { mutableStateOf<DownloadProgress?>(null) }
@@ -98,17 +109,33 @@ fun SandboxScreen(
     var engineLoaded by remember { mutableStateOf(malangEngine.isLoaded) }
     var activeBackend by remember { mutableStateOf<ActiveBackend?>(malangEngine.currentBackend) }
     var loadInfo by remember { mutableStateOf<String?>(null) }
-    var preferGpu by remember { mutableStateOf(true) }
+    var preferGpu by remember { mutableStateOf(prefs.preferGpu) }
 
     var inputText by remember { mutableStateOf("") }
-    var rewriteSlider by remember { mutableFloatStateOf(MalangPrompts.DEFAULT_REWRITE_LEVEL.toFloat()) }
-    var emojiSlider by remember { mutableFloatStateOf(MalangPrompts.DEFAULT_EMOJI_LEVEL.toFloat()) }
+    var rewriteSlider by remember { mutableFloatStateOf(prefs.rewriteLevel.toFloat()) }
+    var emojiSlider by remember { mutableFloatStateOf(prefs.emojiLevel.toFloat()) }
 
     var busy by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var lastResult by remember { mutableStateOf<RewriteResult?>(null) }
     var showRaw by remember { mutableStateOf(false) }
+
+    // Re-check IME enabled status and prefs whenever user returns from Android Settings
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                imeEnabled = isMalangImeEnabled(context)
+                modelReady = modelStorage.isModelReady()
+                engineLoaded = malangEngine.isLoaded
+                activeBackend = malangEngine.currentBackend
+                rewriteSlider = prefs.rewriteLevel.toFloat()
+                emojiSlider = prefs.emojiLevel.toFloat()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val rewriteLevel = rewriteSlider.roundToInt().coerceIn(0, 5)
     val emojiLevel = emojiSlider.roundToInt().coerceIn(0, 5)
@@ -240,7 +267,7 @@ fun SandboxScreen(
                     color = MalangAccentDeep,
                 )
                 Text(
-                    text = "MALANG · ANDROID POC M1",
+                    text = "MALANG · ANDROID KEYBOARD POC",
                     fontSize = 12.sp,
                     letterSpacing = 2.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -248,11 +275,67 @@ fun SandboxScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "On-device Gemma 4 E2B sandbox (Milestone 1)",
+                    text = "On-device Gemma 4 E2B rewrite keyboard + sandbox",
                     fontSize = 13.sp,
                     color = MalangInkSoft,
                     textAlign = TextAlign.Center,
                 )
+            }
+
+            // Keyboard setup card (Milestone 2)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MalangSurface),
+                border = BorderStroke(1.dp, MalangBorder),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (imeEnabled) "Malang Keyboard · Enabled ✓" else "1. Enable Malang Keyboard",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = if (imeEnabled) MalangAccentDeep else MalangInk,
+                    )
+                    Text(
+                        text = if (imeEnabled) {
+                            "Type a draft in KakaoTalk / Messages (or the box below), tap the keyboard globe icon to switch to Malang, tap an option to replace, then tap Back ⌨️."
+                        } else {
+                            "Turn on Malang · 말랑 in Android Keyboard Settings, then switch to it with the globe / keyboard icon whenever you want to soften a draft."
+                        },
+                        fontSize = 12.sp,
+                        color = MalangInkSoft,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (imeEnabled) MalangInkSoft else MalangAccent,
+                            ),
+                        ) {
+                            Text(if (imeEnabled) "Keyboard settings" else "Enable Malang Keyboard")
+                        }
+                        if (imeEnabled) {
+                            OutlinedButton(
+                                onClick = {
+                                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                    imm?.showInputMethodPicker()
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text("Switch keyboard")
+                            }
+                        }
+                    }
+                }
             }
 
             // Model setup card
@@ -281,9 +364,9 @@ fun SandboxScreen(
                             Text(
                                 text = when {
                                     modelReady && engineLoaded ->
-                                        "Ready · ${activeBackend?.label ?: "?"} engine loaded"
+                                        "Ready · ${activeBackend?.label ?: "?"} engine loaded (shared with keyboard)"
                                     modelReady ->
-                                        "Downloaded (${formatMb(modelStorage.modelFile.length())}) · tap Warm up or Malang it"
+                                        "Downloaded (${formatMb(modelStorage.modelFile.length())}) · tap Warm up or use keyboard"
                                     downloadProgress != null -> {
                                         val p = downloadProgress!!
                                         "Downloading ${formatMb(p.downloadedBytes)} / ${formatMb(p.totalBytes)} (${(p.fraction * 100).roundToInt()}%)"
@@ -324,6 +407,7 @@ fun SandboxScreen(
                             onClick = {
                                 if (!preferGpu) {
                                     preferGpu = true
+                                    prefs.preferGpu = true
                                     scope.launch {
                                         malangEngine.unload()
                                         engineLoaded = false
@@ -342,6 +426,7 @@ fun SandboxScreen(
                             onClick = {
                                 if (preferGpu) {
                                     preferGpu = false
+                                    prefs.preferGpu = false
                                     scope.launch {
                                         malangEngine.unload()
                                         engineLoaded = false
@@ -451,12 +536,12 @@ fun SandboxScreen(
                 }
             }
 
-            // Draft input
+            // Draft input (also doubles as a live keyboard test field!)
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Your message") },
+                label = { Text("Your message (or test Malang Keyboard here)") },
                 placeholder = { Text("밥 먹었어? / Did you eat?") },
                 minLines = 3,
                 maxLines = 6,
@@ -480,7 +565,6 @@ fun SandboxScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Rewrite strength
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -500,7 +584,10 @@ fun SandboxScreen(
                     }
                     Slider(
                         value = rewriteSlider,
-                        onValueChange = { rewriteSlider = it },
+                        onValueChange = {
+                            rewriteSlider = it
+                            prefs.rewriteLevel = it.roundToInt().coerceIn(0, 5)
+                        },
                         valueRange = 0f..5f,
                         steps = 4,
                         colors = SliderDefaults.colors(
@@ -521,7 +608,6 @@ fun SandboxScreen(
 
                     Spacer(modifier = Modifier.height(2.dp))
 
-                    // Emoji spam
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -544,7 +630,10 @@ fun SandboxScreen(
                     }
                     Slider(
                         value = emojiSlider,
-                        onValueChange = { emojiSlider = it },
+                        onValueChange = {
+                            emojiSlider = it
+                            prefs.emojiLevel = it.roundToInt().coerceIn(0, 5)
+                        },
                         valueRange = 0f..5f,
                         steps = 4,
                         colors = SliderDefaults.colors(
@@ -673,6 +762,12 @@ fun SandboxScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+}
+
+private fun isMalangImeEnabled(context: Context): Boolean {
+    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return false
+    val pkg = context.packageName
+    return imm.enabledInputMethodList.any { it.packageName == pkg }
 }
 
 private fun copyToClipboard(context: Context, text: String) {
