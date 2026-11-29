@@ -205,9 +205,34 @@ function tryParseOptionsJson(cleaned: string): unknown[] | null {
 }
 
 /**
+ * Lenient fallback when a small on-device model drops a closing quote or bracket
+ * (e.g. `{"0": "🏡💖", "2": "🚗💨}`). Extracts each `{...}` map and keeps only emoji chars.
+ */
+function fallbackExtractSlotGroups(cleaned: string): EmojiSlotPick[][] {
+  const groups: EmojiSlotPick[][] = [];
+  const inner = cleaned.replace(/^[\s\S]*?"options"\s*:\s*\[?/, "");
+  const blockRe = /\{([^{}]+)\}/g;
+  const pairRe = /"?(\d+)"?\s*:\s*"?([^",}\]\n]+)/g;
+
+  for (const block of inner.matchAll(blockRe)) {
+    const picks: EmojiSlotPick[] = [];
+    for (const pair of block[1].matchAll(pairRe)) {
+      const idx = Number(pair[1]);
+      const clean = sanitizeEmojiOnly(pair[2]);
+      if (Number.isFinite(idx) && clean) {
+        picks.push({ i: idx, e: clean });
+      }
+    }
+    if (picks.length > 0) groups.push(picks);
+  }
+  return groups;
+}
+
+/**
  * Parse structured slot-based JSON:
  *   Primary (flat map per option): {"options": [{"0":"🍚","1":"🥰"}, ...]}
  *   Also supports array-of-objects: {"options": [[{"i":0,"e":"🍚"}], ...]}
+ *   Falls back to lenient `{...}` extraction if a small model omits a quote/bracket.
  */
 export function parseSlotOptions(
   content: string,
@@ -220,15 +245,18 @@ export function parseSlotOptions(
     .trim();
 
   const rawOptions = tryParseOptionsJson(cleaned);
-  if (!rawOptions) return [];
-
-  const results: string[] = [];
-  for (const opt of rawOptions) {
-    const picks = extractPicksFromOption(opt);
-    if (picks.length > 0) {
-      results.push(applyEmojiSlots(text, picks));
+  if (rawOptions) {
+    const results: string[] = [];
+    for (const opt of rawOptions) {
+      const picks = extractPicksFromOption(opt);
+      if (picks.length > 0) {
+        results.push(applyEmojiSlots(text, picks));
+      }
     }
+    if (results.length > 0) return results.slice(0, count);
   }
 
-  return results.slice(0, count);
+  return fallbackExtractSlotGroups(cleaned)
+    .map((picks) => applyEmojiSlots(text, picks))
+    .slice(0, count);
 }

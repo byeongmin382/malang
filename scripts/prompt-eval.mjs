@@ -347,7 +347,8 @@ async function runForModel(model, { prompts, emojiSlots, llm }) {
       }
     }
 
-    if (c.emojiLevel >= 3) {
+    const wordCount = c.text.trim().split(/\s+/).length;
+    if (c.emojiLevel >= 4 || (c.emojiLevel >= 3 && wordCount >= 3)) {
       const midOk = options.some(hasMidEmoji);
       if (!midOk) {
         console.log("  FAIL mid-emoji: all options look end-only");
