@@ -68,8 +68,8 @@ Without a key (and on a remote base URL), the UI still works in **mock mode** (d
 | `npm run start` | Serve production build |
 | `npm run lint` | ESLint |
 | `npx tsx scripts/prompt-eval.mjs` | Run prompt checks against `OPENAI_MODEL` |
-| `npx tsx scripts/prompt-eval.mjs --model=google/gemma-4-26b-a4b-it:free` | Run checks against a specific model |
-| `npx tsx scripts/prompt-eval.mjs --compare` | Compare Gemma 3 4B vs Gemma 4 26B A4B side by side |
+| `npx tsx scripts/prompt-eval.mjs --model=google/gemma-4-26b-a4b-it` | Run checks against a specific model |
+| `npx tsx scripts/prompt-eval.mjs --compare` | Compare Gemma 3 4B vs Gemma 4 26B A4B (paid) side by side |
 
 ## Environment variables
 

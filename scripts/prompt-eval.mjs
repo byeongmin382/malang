@@ -4,7 +4,7 @@
  *
  * Usage:
  *   npx tsx scripts/prompt-eval.mjs
- *   npx tsx scripts/prompt-eval.mjs --model=google/gemma-4-26b-a4b-it:free
+ *   npx tsx scripts/prompt-eval.mjs --model=google/gemma-4-26b-a4b-it
  *   npx tsx scripts/prompt-eval.mjs --compare
  *
  * For local Gemma 4 E2B via Ollama:
@@ -66,7 +66,7 @@ if (!apiKey && !isLocalUrl(baseUrl)) {
 
 const envModel = process.env.OPENAI_MODEL?.trim() || "google/gemma-3-4b-it";
 const modelsToRun = compareMode
-  ? ["google/gemma-3-4b-it", "google/gemma-4-26b-a4b-it:free"]
+  ? ["google/gemma-3-4b-it", "google/gemma-4-26b-a4b-it"]
   : [modelArg || envModel];
 
 async function loadPrompts() {
