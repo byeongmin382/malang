@@ -44,15 +44,47 @@ const PATTERNS: MockPattern[] = [
 
 const EMOJI_BANK = ["❤️", "🥰", "💕", "🥺", "✨", "🔥", "💗", "😘"];
 
-function emojiTail(level: EmojiLevel, variant: number): string {
-  if (level <= 0) return "";
-  const countByLevel = [0, 1, 2, 3, 5, 8] as const;
-  const count = countByLevel[level];
-  const picks: string[] = [];
-  for (let i = 0; i < count; i++) {
-    picks.push(EMOJI_BANK[(variant + i) % EMOJI_BANK.length]);
+function emojiCount(level: EmojiLevel): number {
+  return ([0, 1, 2, 3, 5, 8] as const)[level];
+}
+
+/** Sprinkle emoji mid-phrase and optionally trailing — not end-only. */
+function sprinkleEmoji(
+  text: string,
+  level: EmojiLevel,
+  variant: number,
+): string {
+  const count = emojiCount(level);
+  if (count <= 0) return text;
+
+  const tokens = text.split(/(\s+)/);
+  const wordIdx = tokens
+    .map((t, i) => (/^\s+$/.test(t) ? -1 : i))
+    .filter((i) => i >= 0);
+
+  if (wordIdx.length === 0) {
+    return `${text} ${EMOJI_BANK[variant % EMOJI_BANK.length]}`;
   }
-  return ` ${picks.join("")}`;
+
+  let resultTokens = [...tokens];
+  const midSlots = Math.max(1, Math.ceil(count / 2));
+  const endSlots = count - midSlots;
+
+  for (let i = 0; i < midSlots; i++) {
+    const emoji = EMOJI_BANK[(variant + i) % EMOJI_BANK.length];
+    const slot = wordIdx[(variant + i) % wordIdx.length];
+    resultTokens[slot] = `${resultTokens[slot]} ${emoji}`;
+  }
+
+  let out = resultTokens.join("");
+  if (endSlots > 0) {
+    const trail: string[] = [];
+    for (let i = 0; i < endSlots; i++) {
+      trail.push(EMOJI_BANK[(variant + midSlots + i) % EMOJI_BANK.length]);
+    }
+    out = `${out} ${trail.join("")}`;
+  }
+  return out;
 }
 
 function softVariants(text: string): string[] {
@@ -128,5 +160,5 @@ export function mockRewrite(
 
   return rotate(bases, seed)
     .slice(0, count)
-    .map((line, i) => `${line}${emojiTail(emoji, seed + i)}`);
+    .map((line, i) => sprinkleEmoji(line, emoji, seed + i));
 }

@@ -3,6 +3,7 @@ import { resolveLlmConfig } from "@/lib/llm";
 import { mockRewrite } from "@/lib/mock";
 import {
   buildSystemPrompt,
+  buildUserMessage,
   clampEmojiLevel,
   clampRewriteLevel,
   DEFAULT_SYSTEM_PROMPT,
@@ -113,14 +114,7 @@ export async function POST(request: Request) {
     rewriteLevel,
   );
 
-  const userMessage = `Rewrite the message below into ${count} distinct affectionate alternatives.
-
-Return ONLY a JSON object of the form {"options":["...","..."]} with exactly ${count} strings. No markdown fences, no commentary.
-
-Message:
-"""
-${text}
-"""`;
+  const userMessage = buildUserMessage(text, count, rewriteLevel);
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${apiKey}`,
