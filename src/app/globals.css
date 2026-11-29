@@ -219,6 +219,42 @@ textarea {
   gap: 0.45rem;
 }
 
+.style-effect {
+  margin: 0;
+  padding: 0.85rem 0 0.15rem;
+  border-top: 1px solid var(--line);
+  animation: rise 0.3s ease;
+}
+
+.style-effect-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.style-effect-desc {
+  margin: 0.35rem 0 0.55rem;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.style-effect-snippet {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.85rem;
+  border: 1px dashed color-mix(in srgb, var(--accent) 35%, transparent);
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--ink-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .style-btn {
   appearance: none;
   border: 1px solid transparent;
@@ -359,6 +395,12 @@ textarea {
   font-size: 0.82rem;
   line-height: 1.45;
   min-height: 12rem;
+}
+
+.prompt-composed {
+  min-height: 14rem;
+  opacity: 0.92;
+  background: rgba(255, 248, 246, 0.85);
 }
 
 .status-row {

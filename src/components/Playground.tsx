@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
+  buildSystemPrompt,
   DEFAULT_SYSTEM_PROMPT,
+  getStylePreset,
   STYLE_PRESETS,
   type StyleId,
 } from "@/lib/prompts";
@@ -108,6 +110,9 @@ export function Playground() {
   }
 
   const busy = loading || isPending;
+  const activePreset = getStylePreset(style);
+  const composedSystemPrompt = buildSystemPrompt(systemPrompt, style);
+  const styleAppendBlock = `Style preset — ${activePreset.label} (${activePreset.labelKo}):\n${activePreset.snippet}`;
 
   return (
     <div className={`playground ${entered ? "is-entered" : ""}`}>
@@ -170,6 +175,14 @@ export function Playground() {
           })}
         </div>
 
+        <aside className="style-effect" aria-live="polite">
+          <p className="style-effect-title">
+            Appended to system prompt · {activePreset.label}
+          </p>
+          <p className="style-effect-desc">{activePreset.description}</p>
+          <pre className="style-effect-snippet">{styleAppendBlock}</pre>
+        </aside>
+
         <div className="actions">
           <button
             type="button"
@@ -206,9 +219,14 @@ export function Playground() {
           {promptOpen && (
             <div id={promptId} className="prompt-body">
               <p className="prompt-hint">
-                Loaded dynamically each rewrite — tweak and iterate fast.
+                Base system prompt (editable). On each rewrite the selected style
+                block is appended automatically — see the composed preview below.
               </p>
+              <label className="field-label" htmlFor="malang-base-prompt">
+                Base system prompt
+              </label>
               <textarea
+                id="malang-base-prompt"
                 className="prompt-input"
                 rows={10}
                 value={systemPrompt}
@@ -222,6 +240,21 @@ export function Playground() {
               >
                 Reset to default
               </button>
+              <label className="field-label" htmlFor="malang-composed-prompt">
+                Full system message sent to the LLM
+              </label>
+              <p className="prompt-hint">
+                Base + style append for <strong>{activePreset.label}</strong>.
+                Read-only preview of what Gemma receives as the system role.
+              </p>
+              <textarea
+                id="malang-composed-prompt"
+                className="prompt-input prompt-composed"
+                rows={12}
+                value={composedSystemPrompt}
+                readOnly
+                spellCheck={false}
+              />
             </div>
           )}
         </div>
