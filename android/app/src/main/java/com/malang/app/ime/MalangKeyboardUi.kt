@@ -30,6 +30,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +57,7 @@ private val INTENSITY_FACES = listOf("🙂", "😊", "😍", "🤩", "💥")
 fun MalangKeyboardUi(
     state: ImeUiState,
     onSelectEmojiLevel: (Int) -> Unit,
+    onAllowEdits: (Boolean) -> Unit,
     onRefreshDraft: () -> Unit,
     onMalangIt: () -> Unit,
     onApplyOption: (Int, String) -> Unit,
@@ -278,6 +281,29 @@ fun MalangKeyboardUi(
                         }
                     }
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "수정 허용",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ArcadeInk,
+                )
+                Switch(
+                    checked = state.allowEdits,
+                    onCheckedChange = onAllowEdits,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = ArcadeGold,
+                        checkedTrackColor = ArcadeCoral,
+                        uncheckedThumbColor = ArcadeInkSoft,
+                        uncheckedTrackColor = Color(0xFF3A2A24),
+                    ),
+                )
             }
 
             if (state.busy) {

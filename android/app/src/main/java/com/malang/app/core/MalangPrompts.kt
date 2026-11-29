@@ -116,17 +116,32 @@ object MalangPrompts {
 
     fun getEmojiMeta(level: Int): LevelMeta = EMOJI_LEVELS[level.coerceIn(0, 5)]
 
+    private val FREEFORM_INSERT_ADDENDUM = """
+        EMOJI INSERT (any language or script, including text with no spaces):
+        Insert emojis anywhere they fit, including in the middle of a continuous run of characters.
+        Keep every original character in the same order. Do not add, delete, translate, or reorder letters, numbers, punctuation, or spaces.
+        Return ONLY JSON: {"options":["...","..."]}
+        Examples:
+        - "안녕하세요" -> "안녕😍하세요"
+        - "lolthisissolong" -> "lol😂thisissolong🔥"
+    """.trimIndent()
+
     fun buildSystemPrompt(
         rewriteLevel: Int = DEFAULT_REWRITE_LEVEL,
         emojiLevel: Int = DEFAULT_EMOJI_LEVEL,
         basePrompt: String = DEFAULT_SYSTEM_PROMPT,
+        allowEdits: Boolean = false,
     ): String {
         val rLevel = rewriteLevel.coerceIn(0, 5)
         val eLevel = emojiLevel.coerceIn(0, 5)
         val snippet = if (rLevel == 0) SOFT_ORIGINAL_SNIPPET else SOFT_SNIPPET
         val rewrite = getRewriteMeta(rLevel)
         val emoji = getEmojiMeta(eLevel)
-        val addendum = if (rLevel == 0) ORIGINAL_SLOT_SYSTEM_ADDENDUM else REWRITE_EXAMPLES
+        val addendum = when {
+            allowEdits && rLevel == 0 -> FREEFORM_INSERT_ADDENDUM
+            rLevel == 0 -> ORIGINAL_SLOT_SYSTEM_ADDENDUM
+            else -> REWRITE_EXAMPLES
+        }
 
         return listOf(
             basePrompt.trim(),
@@ -142,9 +157,25 @@ object MalangPrompts {
         count: Int,
         rewriteLevel: Int,
         emojiLevel: Int,
+        allowEdits: Boolean = false,
     ): String {
         val rLevel = rewriteLevel.coerceIn(0, 5)
         val eLevel = emojiLevel.coerceIn(0, 5)
+
+        if (allowEdits && rLevel == 0) {
+            val emoji = getEmojiMeta(eLevel)
+            return """
+                Insert emojis into the text below. ${emoji.guidance}
+                You may place emojis inside words or unspaced runs, in any language or script.
+                Keep every original character in order. Do not add, delete, or reorder any non-emoji character.
+                Return ONLY valid JSON: {"options":["...", "..."]} with exactly $count distinct strings. No markdown fences or commentary.
+
+                Text:
+                ${"\"\"\""}
+                $text
+                ${"\"\"\""}
+            """.trimIndent()
+        }
 
         if (rLevel == 0) {
             val (_, slots) = EmojiSlots.tokenize(text)

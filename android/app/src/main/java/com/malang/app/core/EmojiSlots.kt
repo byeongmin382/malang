@@ -64,6 +64,40 @@ object EmojiSlots {
      * Extract only valid emoji sequences (pictographs + ZWJ + variation selectors + modifiers).
      * Strips any hallucinated letters, digits, or punctuation so ORIGINAL wording lock is 100% deterministic.
      */
+    /**
+     * Drop emoji clusters and keep every other character, in order.
+     * Used to check that a freeform insert did not add, delete, or reorder text.
+     */
+    fun withoutEmoji(value: String): String {
+        if (value.isEmpty()) return ""
+        val sb = StringBuilder(value.length)
+        var i = 0
+        while (i < value.length) {
+            val cp = value.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            if (isCoreEmojiCodePoint(cp)) {
+                i += charCount
+                while (i < value.length) {
+                    val next = value.codePointAt(i)
+                    val nextCount = Character.charCount(next)
+                    if (isEmojiJoinOrModifier(next) || isCoreEmojiCodePoint(next)) {
+                        i += nextCount
+                    } else {
+                        break
+                    }
+                }
+            } else {
+                sb.appendCodePoint(cp)
+                i += charCount
+            }
+        }
+        return sb.toString()
+    }
+
+    fun preservesOriginalText(original: String, candidate: String): Boolean {
+        return withoutEmoji(candidate) == original
+    }
+
     fun sanitizeEmojiOnly(value: String): String {
         if (value.isEmpty()) return ""
         val sb = StringBuilder(value.length)

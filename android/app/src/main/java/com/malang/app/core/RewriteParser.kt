@@ -8,6 +8,11 @@ object RewriteParser {
     private val BULLET_RE = Regex("^\\s*[-*\\d.)]+\\s*")
     private val EDGE_QUOTES_RE = Regex("^[\"']|[\"']$")
 
+    fun parseFreeformInsert(content: String, originalText: String, count: Int = 3): List<String> {
+        return parseStringOptions(content, count)
+            .filter { EmojiSlots.preservesOriginalText(originalText, it) }
+    }
+
     fun parse(
         rawContent: String,
         originalText: String,
